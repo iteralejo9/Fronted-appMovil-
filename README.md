@@ -1,6 +1,6 @@
 # VidriAlumControl móvil
 
-Aplicación Expo SDK 58, TypeScript y Expo Router para Android e iOS. Incluye registro, acceso y empresas según los endpoints existentes del backend. El panel comercial es un marcador; no implementa catálogo, permisos, pedidos ni pagos. La empresa seleccionada es contexto visual, no autorización: el servidor comprueba la membresía. No se muestra un rol porque la API no lo proporciona.
+Aplicación Expo SDK 58, TypeScript y Expo Router para Android e iOS. Incluye registro, acceso y empresas según los endpoints existentes del backend, además de consultas de áreas, equipo y catálogo sujetas a permisos. El catálogo es de solo lectura; pedidos y pagos no están implementados. La empresa seleccionada es contexto visual, no autorización: el servidor comprueba la membresía. La lista de equipo no muestra roles porque la API no los proporciona; solo identifica al propietario cuando es el usuario actual y el contexto lo confirma.
 
 ## Inicio
 
@@ -9,7 +9,22 @@ Aplicación Expo SDK 58, TypeScript y Expo Router para Android e iOS. Incluye re
 3. Ejecuta `npx expo start`; abre con una versión compatible de Expo Go o usa un cliente de desarrollo. `npm run android` abre Android y `npm run ios` requiere el entorno de Apple.
 4. Para comprobar: `npm test`, `npm run typecheck`, `npx expo install --check` y `npx expo export --platform android --platform ios`.
 
-El backend debe estar en ejecución y ser accesible desde el dispositivo, con base de datos y variables propias configuradas por separado. Las rutas usadas son `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` y `/companies`; no se cambia el backend.
+El backend debe estar en ejecución y ser accesible desde el dispositivo, con base de datos y variables propias configuradas por separado. Las rutas usadas incluyen `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/companies` y, con el módulo de acceso habilitado, los endpoints de contexto, áreas y miembros por empresa, incluido `GET /companies/:companyId/members/:membershipId` para el detalle. La ruta debe existir en la versión de backend desplegada.
+
+El detalle muestra las áreas y roles asignados que devuelve el servidor. La selección múltiple es solo una vista previa deshabilitada: necesita `areas.read` para consultar el catálogo y no guarda cambios. Activar la administración requiere definir y probar un contrato para actualizar varias áreas, permisos, manejo de concurrencia, auditoría y aislamiento entre empresas; la ruta actual sustituye roles de una sola área y no equivale a ese contrato.
+
+Inventario consulta primero el contexto de acceso y solo solicita lista o detalle cuando incluye `inventory.read`; el servidor vuelve a autorizar. Los filtros son locales. El formulario de producto es una vista previa sin llamada POST, con guardado siempre deshabilitado. No hay stock, bodegas ni movimientos. Hasta que la migración y permisos sean habilitados mediante el proceso autorizado, se espera falta de permiso o indisponibilidad, no una lista de demostración. Un 404 puede significar empresa, producto o módulo inexistente y se muestra sin atribuir una causa concreta; un 500 es un error general, no se asume que sea falta de migración.
+
+### Recorrido de demostración por Wi-Fi
+
+IP Wi-Fi detectada al preparar esta guía: **192.168.194.43**. Puede cambiar; confírmala con `ipconfig` el día de la presentación. El teléfono y el PC deben estar en la misma red privada, sin aislamiento entre clientes. Usa una cuenta y empresa de prueba autorizadas, no datos reales, y mantén deshabilitado el bootstrap administrativo. No crear empresas ni modificar asignaciones durante la demo.
+
+1. En una terminal PowerShell, desde `Backend-appMovil-`, con su configuración de base y secretos ya establecida privadamente y la migración de acceso anterior instalada, ejecutar `$env:ENABLE_ACCESS_MODULE='true'` y después `npm run dev`. El servidor usa el puerto configurado en `PORT` (3000 por defecto) y escucha en todas las interfaces: limita el acceso mediante firewall a la red y dispositivos autorizados; no lo expongas a Internet. No imprimir ni compartir sus variables sensibles. Habilitar el módulo también activa la provisión de acceso al crear empresas; no usar esa operación en la presentación.
+2. En otra terminal, desde `Fronted-appMovil-`, ejecutar `$env:EXPO_PUBLIC_API_URL='http://192.168.194.43:3000'` y `npx expo start --lan`; ajusta IP y puerto si han cambiado. La URL es pública y nunca debe contener credenciales. Abrir el QR con Expo Go compatible. HTTP local solo para una red aislada y datos de prueba: transmite credenciales sin cifrar; preferir HTTPS confiable.
+3. Iniciar sesión, elegir la empresa autorizada y mostrar **Áreas → Inicio → Equipo → detalle de un miembro**. En el detalle, mostrar roles y áreas devueltos por el servidor y explicar que la selección de áreas es solo una vista previa sin guardado.
+4. En **Inicio → Inventario**, con una cuenta sin `inventory.read` debe mostrarse falta de permiso y no consultarse productos. También puede aparecer indisponibilidad si el módulo o el contexto no están habilitados. El formulario es una vista previa que no guarda; no presentar existencias ni movimientos como implementados. Volver a Inicio y cerrar sesión.
+
+El backend actualizado incluye `GET /companies/:companyId/members/:membershipId` solo con `ENABLE_ACCESS_MODULE=true`. `scripts/demo-local.cjs` escucha únicamente en loopback **y no monta el módulo de acceso**, aunque se defina esa variable; por tanto no sirve para demostrar Áreas, Equipo ni detalle. Si el backend ya está en ejecución, verificar su versión y configuración en vez de iniciar otra instancia en el mismo puerto. El flujo Wi-Fi, firewall, Expo Go y teléfono deben comprobarse manualmente; no se han validado físicamente en esta revisión.
 
 ## Red local y seguridad
 
@@ -27,11 +42,11 @@ Las pruebas de sesión usan dobles de red y almacenamiento; no sustituyen prueba
 
 ## Diagnóstico de la demo Android
 
-- Para la demo recomendada usa la conexión USB descrita abajo. El servidor `demo-local.cjs` solo escucha en loopback: no es accesible directamente mediante la IPv4 de la red local. Nunca publiques credenciales en `EXPO_PUBLIC_API_URL`.
+- Para demostrar Áreas y Equipo usa el servidor actualizado con el módulo de acceso habilitado según el recorrido Wi-Fi anterior. El servidor `demo-local.cjs` solo escucha en loopback y no monta ese módulo. Nunca publiques credenciales en `EXPO_PUBLIC_API_URL`.
 - Comprueba por separado que el backend y su base de desarrollo están disponibles. No expongas el servicio a Internet. La URL HTTP solo se acepta en desarrollo y la plataforma o Expo Go pueden bloquearla; consulta las limitaciones de red anteriores.
 - Las solicitudes de red tienen un límite de 15 segundos, incluso si el transporte no responde. Un timeout no prueba que una operación falló en el servidor: revisa la lista antes de repetir una creación. Si falla o vence un refresh, el token anterior no se reutiliza y hay que iniciar sesión de nuevo; la revocación remota puede ser incierta. Si el almacenamiento seguro no responde, la app informa el fallo y bloquea nuevas operaciones de almacenamiento hasta reiniciarse, sin asumir que la limpieza persistente haya ocurrido.
 
-### Demo Android por USB (sin túneles externos)
+### Conexión USB histórica (solo login y empresas; sin módulo de acceso)
 
 1. Instala Android SDK Platform-Tools y asegúrate de que `adb` esté disponible. En el teléfono activa las opciones de desarrollador y la depuración USB; conecta por USB y acepta la autorización RSA. Comprueba que `adb devices` muestra el dispositivo como `device`.
 2. En `Backend-appMovil-`, ejecuta `node scripts/demo-local.cjs` con `vidrialum_dev` configurada. Es la base de desarrollo, no `vidrialum_test`. El script escucha exclusivamente en `127.0.0.1:3000`; usa únicamente cuentas y datos ficticios. Si el puerto ya está ocupado, detén la instancia anterior antes de iniciarlo.

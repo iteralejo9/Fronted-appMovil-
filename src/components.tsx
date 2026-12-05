@@ -1,0 +1,38 @@
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { colors, radius, space } from './design';
+
+export function Screen({ children }: { children: React.ReactNode }) {
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>{children}</ScrollView>;
+}
+
+export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+  return <View style={[styles.card, style]}>{children}</View>;
+}
+
+export function ActionButton({ title, onPress, secondary = false, disabled = false }: {
+  title: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled }}
+    disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && styles.dimmed]}>
+    <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{title}</Text>
+  </Pressable>;
+}
+
+export const typography = StyleSheet.create({
+  eyebrow: { color: colors.tealButton, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  title: { color: colors.navy, fontSize: 28, lineHeight: 35, fontWeight: '700' },
+  section: { color: colors.navy, fontSize: 20, lineHeight: 27, fontWeight: '700' },
+  body: { color: colors.text, fontSize: 16, lineHeight: 24 },
+  muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
+  error: { color: colors.error, fontSize: 16, lineHeight: 24 },
+});
+
+const styles = StyleSheet.create({
+  screen: { flexGrow: 1, padding: space.lg, paddingBottom: space.xxl, gap: space.lg, backgroundColor: colors.background },
+  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, padding: space.xl, gap: space.md },
+  button: { backgroundColor: colors.tealButton, borderRadius: radius.small, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.md, alignItems: 'center', justifyContent: 'center' },
+  secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  buttonText: { color: colors.surface, fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  secondaryText: { color: colors.navy }, dimmed: { opacity: 0.65 },
+});
