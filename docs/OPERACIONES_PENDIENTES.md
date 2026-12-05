@@ -1,0 +1,5 @@
+﻿# Operaciones de pedidos pendientes
+
+Los pedidos y pagos pendientes se guardan con UUID y cuerpo en Expo SecureStore, aislados por empresa y membresía y protegidos con `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. El envío se bloquea si no se puede guardar y verificar la lectura. No se reintentan automáticamente; tras un 401 se ofrece recuperar la sesión y después el usuario decide reintentar con el mismo cuerpo. El servidor sigue autorizando cada petición.
+
+SecureStore está sujeto a límites de tamaño y disponibilidad de la plataforma: algunas versiones de iOS rechazan valores de aproximadamente 2 KB o más; el límite efectivo varía según dispositivo y sistema. Los pedidos grandes pueden no poder guardarse y por tanto no se envían. No se divide el registro ni se usa almacenamiento menos seguro como alternativa. Comprobar en dispositivos reales. Los datos pendientes pueden perderse si se desinstala la app, cambia el dispositivo o se restablece su almacenamiento seguro; no son una copia de seguridad. Tras un error ambiguo no crear otro pedido o pago hasta verificar el resultado y recuperar el pendiente. Una membresía distinta no permite recuperar el registro anterior.

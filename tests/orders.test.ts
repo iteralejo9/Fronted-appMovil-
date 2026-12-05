@@ -1,0 +1,16 @@
+﻿import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {listWorkOrders,listOrders,updateWorkOrder,stopPolling} from '../src/orders.ts';
+import {ApiError,SessionEnded,NetworkError} from '../src/session.ts';
+test('comandas consultan ruta de empresa y descartan campos financieros',async()=>{
+ let path=''; const result=await listWorkOrders(async p=>{path=p;return [{id:'w',orderId:'o',orderNumber:1,customerName:'Ana',area:'VIDRIO',status:'PENDIENTE',total:'123',lines:[{code:'x',name:'vidrio',quantity:'1',widthMm:1,heightMm:2,lengthMm:null,unitPrice:'3'}]}]},'A/B');
+ assert.equal(path,'/companies/A%2FB/work-orders');assert.equal('total' in result[0],false);assert.equal('unitPrice' in result[0].lines[0],false);
+});
+test('pedidos y cambio de comanda usan rutas y cuerpo del contrato',async()=>{
+ const calls: [string,RequestInit|undefined][]=[];const request=async(p:string,i?:RequestInit)=>{calls.push([p,i]);return []};await listOrders(request,'A');await updateWorkOrder(request,'A','w/1','LISTO');assert.equal(calls[0][0],'/companies/A/orders');assert.equal(calls[1][0],'/companies/A/work-orders/w%2F1');assert.deepEqual(JSON.parse(String(calls[1][1]?.body)),{status:'LISTO'});
+});
+test('detener consultas ante autorización y sesión terminada',()=>{assert.equal(stopPolling(new ApiError(401,'')),true);assert.equal(stopPolling(new ApiError(403,'')),true);assert.equal(stopPolling(new SessionEnded()),true);assert.equal(stopPolling(new NetworkError()),false)});
+
+test('rev 2: líneas por categoría sin campos ajenos',async()=>{const {makeOrderLine}=await import('../src/orders.ts');const base={id:'x',name:'x',code:'x',unit:'METER',status:'ACTIVE'};assert.deepEqual(makeOrderLine({...base,category:'ALUMINUM',lengthMm:6000},'999','1','2','1200, 3200'),{productId:'x',cutsMm:[1200,3200]});assert.deepEqual(makeOrderLine({...base,category:'GLASS'},'1.25','100','200','5'),{productId:'x',quantity:'1.25',widthMm:100,heightMm:200});for(const category of ['ACCESSORY','TOOL','OTHER'] as const)assert.deepEqual(makeOrderLine({...base,category},'2','1','2','9'),{productId:'x',quantity:'2'});});
+test('cortes inválidos no se envían ni se calcula distribución local',async()=>{const {makeOrderLine}=await import('../src/orders.ts');const p={id:'a',name:'a',code:'a',unit:'METER',status:'ACTIVE',category:'ALUMINUM' as const,lengthMm:6000};for(const cuts of ['', '0','6001','1,,2','1.5',Array(101).fill('1').join(',')])assert.throws(()=>makeOrderLine(p,'','','',cuts));assert.throws(()=>makeOrderLine({...p,lengthMm:null},'','','','1'))});
+test('comanda conserva desglose de barras y descarta campos de coste incluso anidados',async()=>{const result=await listWorkOrders(async()=>[{id:'w',orderId:'o',orderNumber:1,customerName:'A',area:'ALUMINIO',status:'PENDIENTE',lines:[{name:'perfil',code:'a',quantity:'4.4',widthMm:null,heightMm:null,unitPrice:'3',aluminum:{chargeMode:'POR_METRO',barLengthMm:6000,kerfMm:3,cutsMm:[1200,3200],barsNeeded:1,cutTotalMm:4400,offcutOwner:'NEGOCIO',cost:'2',bars:[{cutsMm:[3200,1200],usedMm:4403,offcutMm:1597,cost:'1'}]}}]}],'A');assert.equal(result[0].lines[0].aluminum?.bars[0].offcutMm,1597);assert.equal('cost' in result[0].lines[0].aluminum!,false);assert.equal('cost' in result[0].lines[0].aluminum!.bars[0],false)});
