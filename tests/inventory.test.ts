@@ -6,9 +6,29 @@ import { ApiError, NetworkError, SessionEnded } from '../src/session.ts';
 // In-memory test fixtures only; no records are written to any database.
 const product: Product = { id: 'p', companyId: 'a', code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.2500', currency: 'USD', status: 'ACTIVE', thicknessMm: '3.000', widthMm: 100, heightMm: null, lengthMm: null, color: null, finish: null, profileType: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' };
 const access = { companyId: 'a', permissions: ['inventory.read'] };
+test('aluminio requiere largo y unidad compatible con la forma de cobro', () => {
+  const draft = { ...emptyDraft(), code: 'AL', name: 'Perfil', category: 'ALUMINUM', unit: 'METER', salePrice: '10' };
+  assert.equal(draft.aluminumChargeMode, 'POR_METRO');
+  assert.ok(validateDraft(draft).length);
+  for (const lengthMm of ['0', '1.5', '2147483648']) assert.ok(validateDraft({ ...draft, lengthMm }).length);
+  const valid = { ...draft, lengthMm: '6000' };
+  assert.deepEqual(validateDraft(valid), []);
+  assert.equal(productBody(valid).aluminumChargeMode, 'POR_METRO');
+  assert.equal(productBody(valid).lengthMm, 6000);
+  assert.ok(validateDraft({ ...valid, unit: 'UNIT' }).length);
+  assert.ok(validateDraft({ ...valid, aluminumChargeMode: 'INVALIDO' }).length);
+  for (const unit of ['UNIT', 'METER']) assert.deepEqual(validateDraft({ ...valid, unit, aluminumChargeMode: 'BARRA_COMPLETA' }), []);
+  assert.ok(validateDraft({ ...valid, unit: 'LITER', aluminumChargeMode: 'BARRA_COMPLETA' }).length);
+  assert.equal(productBody({ ...valid, unit: 'UNIT', aluminumChargeMode: 'BARRA_COMPLETA' }).aluminumChargeMode, 'BARRA_COMPLETA');
+  for (const category of ['GLASS', 'ACCESSORY', 'TOOL', 'OTHER']) {
+    const body = productBody({ ...valid, category, unit: 'UNIT' });
+    assert.equal('aluminumChargeMode' in body, false);
+    assert.equal(body.lengthMm, 6000); // El contrato de producto permite largo opcional en otras categorías.
+  }
+});
 test('crear: cuerpo estricto, números dimensionales y sin campos opcionales vacíos', async () => {
-  const draft = { ...emptyDraft(), code: ' vid-1 ', name: ' Vidrio ', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', currency: 'usd', widthMm: '100' };
-  assert.deepEqual(productBody(draft), { code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', currency: 'USD', widthMm: 100 });
+  const draft = { ...emptyDraft(), code: ' vid-1 ', name: ' Vidrio ', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', widthMm: '100' };
+  assert.deepEqual(productBody(draft), { code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', widthMm: 100 });
   let calls = 0;
   assert.equal(await createProduct(async (path, init) => { calls++; assert.equal(path, '/companies/a/products'); assert.equal(init.method, 'POST'); assert.deepEqual(JSON.parse(String(init.body)), productBody(draft)); return product; }, 'a', draft, () => true), 'created');
   assert.equal(calls, 1);
@@ -16,16 +36,16 @@ test('crear: cuerpo estricto, números dimensionales y sin campos opcionales vac
   await assert.rejects(createProduct(async () => ({ ...product, companyId: 'b' }), 'a', draft, () => true));
 });
 test('crear: permiso manage y respuestas tardías se descartan', async () => {
-  assert.equal(await canManageProducts(async () => access, 'a', () => true), 'denied');
-  assert.equal(await canManageProducts(async () => ({ companyId: 'a', permissions: ['inventory.manage'] }), 'a', () => true), 'allowed');
+  assert.deepEqual(await canManageProducts(async () => access, 'a', () => true), { kind: 'denied' });
+  assert.deepEqual(await canManageProducts(async () => ({ companyId: 'a', permissions: ['inventory.manage'] }), 'a', () => true), { kind: 'allowed', canReadCost: false });
   await assert.rejects(canManageProducts(async () => ({ companyId: 'b', permissions: ['inventory.manage'] }), 'a', () => true));
   let resolve!: (value: unknown) => void; let current = true;
   const wait = new Promise<unknown>(r => { resolve = r; });
-  const draft = { ...emptyDraft(), code: 'A', name: 'A', category: 'GLASS', unit: 'UNIT', salePrice: '0', currency: 'USD' };
+  const draft = { ...emptyDraft(), code: 'A', name: 'A', category: 'GLASS', unit: 'UNIT', salePrice: '0' };
   const pending = createProduct(async () => wait, 'a', draft, () => current);
   current = false; resolve(product);
   assert.equal(await pending, 'stale');
-  assert.equal(await canManageProducts(async () => access, 'a', () => false), 'stale');
+  assert.deepEqual(await canManageProducts(async () => access, 'a', () => false), { kind: 'stale' });
 });
 test('lista y detalle consultan contexto y rutas GET con empresa y producto', async () => {
   const paths: string[] = [];
@@ -82,7 +102,31 @@ test('errores distinguen permiso, disponibilidad, sesión y red', () => {
   assert.equal(classifyInventoryError(new ApiError(500, '')), 'error');
 });
 test('validador de vista previa refleja límites y formatos del contrato', () => {
-  const valid = { ...emptyDraft(), code: ' a-1 ', name: 'Producto', category: 'GLASS', unit: 'UNIT', currency: 'usd', salePrice: '0.1234', thicknessMm: '0.001', widthMm: '2147483647' };
+  const valid = { ...emptyDraft(), code: ' a-1 ', name: 'Producto', category: 'GLASS', unit: 'UNIT', salePrice: '0.1234', thicknessMm: '0.001', widthMm: '2147483647' };
   assert.deepEqual(validateDraft(valid), []);
-  for (const patch of [{ code: 'a b' }, { name: ' ' }, { category: 'OTHER_TENANT' }, { unit: 'x' }, { currency: '12A' }, { salePrice: '1e2' }, { salePrice: '1.12345' }, { thicknessMm: '0.000' }, { widthMm: '2147483648' }, { heightMm: '1.5' }, { color: ' '.repeat(3) }]) assert.ok(validateDraft({ ...valid, ...patch }).length > 0);
+  for (const patch of [{ code: 'a b' }, { name: ' ' }, { category: 'OTHER_TENANT' }, { unit: 'x' }, { salePrice: ' ' }, { salePrice: '1e2' }, { salePrice: '1.12345' }, { thicknessMm: '0.000' }, { widthMm: '2147483648' }, { heightMm: '1.5' }, { color: ' '.repeat(3) }]) assert.ok(validateDraft({ ...valid, ...patch }).length > 0);
 });
+
+test('TOOL y costo opcional: payload nunca envía moneda ni costo sin permiso', async () => {
+  const draft = { ...emptyDraft(), code: 'T', name: 'Herramienta', category: 'TOOL', unit: 'UNIT', salePrice: '2', costPrice: '1.25' };
+  assert.deepEqual(productBody(draft), { code: 'T', name: 'Herramienta', category: 'TOOL', unit: 'UNIT', salePrice: '2' });
+  assert.deepEqual(productBody(draft, true), { ...productBody(draft), costPrice: '1.25' });
+  assert.ok(validateDraft({ ...draft, costPrice: '-1' }, true).length);
+  assert.deepEqual(await canManageProducts(async () => ({ companyId: 'a', permissions: ['inventory.manage', 'inventory.cost.read'] }), 'a', () => true), { kind: 'allowed', canReadCost: true });
+  await assert.rejects(canManageProducts(async () => ({ companyId: 'b', permissions: ['inventory.manage', 'inventory.cost.read'] }), 'a', () => true));
+});
+
+test('costos se suprimen en lista y detalle sin permiso para la empresa activa', async () => {
+  const withCost = { ...product, category: 'TOOL', costPrice: '1.0000' };
+  for (const permitted of [false, true]) {
+    const request = async (path: string) => path.endsWith('me/access') ? { companyId: 'a', permissions: permitted ? ['inventory.read', 'inventory.cost.read'] : ['inventory.read'] } : path.endsWith('/products') ? [withCost] : withCost;
+    const list = await loadProducts(request, 'a', () => true);
+    const detail = await loadProduct(request, 'a', 'p', () => true);
+    assert.equal(list.kind, 'ready'); assert.equal(detail.kind, 'ready');
+    if (list.kind === 'ready' && detail.kind === 'ready') { assert.equal('costPrice' in list.value[0], permitted); assert.equal('costPrice' in detail.value, permitted); }
+  }
+  const absent = await loadProduct(async path => path.endsWith('me/access') ? { companyId: 'a', permissions: ['inventory.read', 'inventory.cost.read'] } : product, 'a', 'p', () => true);
+  assert.equal(absent.kind, 'ready');
+});
+
+

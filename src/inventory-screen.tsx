@@ -5,7 +5,7 @@ import { session } from './api';
 import { ActionButton, Card, Screen, typography } from './components';
 import { useSession } from './context';
 import { colors } from './design';
-import { categories, units, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
+import { categories, units, aluminumChargeModes, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 
 const messages: Record<InventoryError, string> = {
@@ -49,6 +49,7 @@ function Status({ kind, retry }: { kind: 'loading' | InventoryError; retry: () =
 function ProductFields({ product: p }: { product: Product }) {
   return <><Text style={typography.body}>Código: {p.code}</Text><Text style={typography.body}>Categoría: {categories[p.category]} · Unidad: {units[p.unit]}</Text>
     <Text style={typography.body}>Precio: {p.currency} {p.salePrice}</Text>
+    {p.costPrice != null && <Text style={typography.body}>Costo: {p.currency} {p.costPrice}</Text>}
     <Text style={typography.muted}>Estado: {p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}</Text>
     {p.thicknessMm !== null && <Text style={typography.muted}>Grosor: {p.thicknessMm} mm</Text>}
     {p.widthMm !== null && <Text style={typography.muted}>Ancho: {p.widthMm} mm</Text>}
@@ -97,14 +98,15 @@ export function ProductDetailScreen() {
 }
 
 const fields: { key: keyof ProductDraft; label: string }[] = [
-  { key: 'code', label: 'Código' }, { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: 'Precio de venta (decimal)' }, { key: 'currency', label: 'Moneda (3 letras)' },
-  { key: 'thicknessMm', label: 'Grosor opcional (mm)' }, { key: 'widthMm', label: 'Ancho opcional (mm)' }, { key: 'heightMm', label: 'Alto opcional (mm)' }, { key: 'lengthMm', label: 'Largo opcional (mm)' },
+  { key: 'code', label: 'Código' }, { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: 'Precio de venta (decimal)' },
+  { key: 'thicknessMm', label: 'Grosor opcional (mm)' }, { key: 'widthMm', label: 'Ancho opcional (mm)' }, { key: 'heightMm', label: 'Alto opcional (mm)' },
   { key: 'color', label: 'Color opcional' }, { key: 'finish', label: 'Acabado opcional' }, { key: 'profileType', label: 'Tipo de perfil opcional' },
 ];
 function DraftForm({ companyId, authenticated }: { companyId: string; authenticated: boolean }) {
   const [draft, setDraft] = useState<ProductDraft>(emptyDraft);
   const [checked, setChecked] = useState(false);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'denied' | 'error'>('loading');
+  const [canReadCost, setCanReadCost] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -118,19 +120,23 @@ function DraftForm({ companyId, authenticated }: { companyId: string; authentica
     scope.current.active = true; ++epoch.current;
     if (interrupted.current) { setBusy(false); setLocked(true); setMessage('No se pudo confirmar si se creó el producto. Consulta el catálogo antes de intentar de nuevo.'); }
     const current = () => active && scope.current.active && scope.current.companyId === companyId && scope.current.authenticated;
-    setAccess('loading');
-    void canManageProducts(path => session.request(path), companyId, current).then(result => { if (current() && result !== 'stale') setAccess(result); }).catch(() => { if (current()) setAccess('error'); });
+    setAccess('loading'); setCanReadCost(false);
+    void canManageProducts(path => session.request(path), companyId, current).then(result => { if (current() && result.kind !== 'stale') { setAccess(result.kind); setCanReadCost(result.kind === 'allowed' && result.canReadCost); } }).catch(() => { if (current()) setAccess('error'); });
     return () => { if (sending.current) interrupted.current = true; active = false; scope.current.active = false; ++epoch.current; };
   }, [companyId, authenticated]));
-  const errors = checked ? validateDraft(draft) : [];
+  const errors = checked ? validateDraft(draft, canReadCost) : [];
   const submit = async () => {
     setChecked(true);
-    if (sending.current || locked || access !== 'allowed' || validateDraft(draft).length) return;
+    if (sending.current || locked || access !== 'allowed' || validateDraft(draft, canReadCost).length) return;
     sending.current = true; setBusy(true); setMessage('');
     const started = epoch.current;
     const current = () => epoch.current === started && scope.current.active && scope.current.companyId === companyId && scope.current.authenticated;
     try {
-      const result = await createProduct((path, init) => session.requestOnce(path, init), companyId, draft, current);
+      const verified = await canManageProducts(path => session.request(path), companyId, current);
+      if (!current() || verified.kind === 'stale') return;
+      if (verified.kind === 'denied') { setAccess('denied'); setCanReadCost(false); return; }
+      setCanReadCost(verified.canReadCost);
+      const result = await createProduct((path, init) => session.requestOnce(path, init), companyId, draft, current, verified.canReadCost);
       if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); }
     } catch (error) {
       if (!current()) return;
@@ -142,7 +148,10 @@ function DraftForm({ companyId, authenticated }: { companyId: string; authentica
   };
   return <><Card>{access === 'loading' ? <Text style={typography.body}>Comprobando permisos…</Text> : access !== 'allowed' ? <Text accessibilityRole="alert" style={typography.error}>{access === 'denied' ? 'No tienes permiso para crear productos.' : 'No se pudieron comprobar los permisos. Vuelve al catálogo e inténtalo de nuevo.'}</Text> : <>
     {fields.map(({ key, label }) => <View key={key} style={{ gap: 6 }}><Text style={typography.body}>{label}</Text><TextInput accessibilityLabel={label} editable={!busy && !locked} value={draft[key]} onChangeText={value => setDraft(d => ({ ...d, [key]: value }))} style={inputStyle}/></View>)}
+    <View style={{ gap: 6 }}><Text style={typography.body}>{draft.category === 'ALUMINUM' ? 'Largo de la barra obligatorio (mm)' : 'Largo opcional (mm)'}</Text><TextInput accessibilityLabel={draft.category === 'ALUMINUM' ? 'Largo de la barra obligatorio en milímetros' : 'Largo opcional en milímetros'} keyboardType="number-pad" editable={!busy && !locked} value={draft.lengthMm} onChangeText={value => setDraft(d => ({ ...d, lengthMm: value }))} style={inputStyle}/></View>
+    {canReadCost && <View style={{ gap: 6 }}><Text style={typography.body}>Costo opcional (decimal)</Text><TextInput accessibilityLabel="Costo opcional (decimal)" editable={!busy && !locked} value={draft.costPrice} onChangeText={value => setDraft(d => ({ ...d, costPrice: value }))} style={inputStyle}/></View>}
     <Text style={typography.section}>Categoría</Text>{(Object.keys(categories) as Category[]).map(key => <ActionButton key={key} title={`${draft.category === key ? '✓ ' : ''}${categories[key]}`} disabled={busy || locked} secondary={draft.category !== key} onPress={() => setDraft(d => ({ ...d, category: key }))}/>)}
+    {draft.category === 'ALUMINUM' && <><Text style={typography.section}>Forma de cobro del aluminio</Text>{(Object.keys(aluminumChargeModes) as (keyof typeof aluminumChargeModes)[]).map(key => <ActionButton key={key} title={`${draft.aluminumChargeMode === key ? '✓ Seleccionado: ' : ''}${aluminumChargeModes[key]}`} disabled={busy || locked} secondary={draft.aluminumChargeMode !== key} onPress={() => setDraft(d => ({ ...d, aluminumChargeMode: key }))}/>)}</>}
     <Text style={typography.section}>Unidad</Text>{(Object.keys(units) as (keyof typeof units)[]).map(key => <ActionButton key={key} title={`${draft.unit === key ? '✓ ' : ''}${units[key]}`} disabled={busy || locked} secondary={draft.unit !== key} onPress={() => setDraft(d => ({ ...d, unit: key }))}/>)}
     <ActionButton title="Comprobar campos" secondary onPress={() => setChecked(true)}/>
     {checked && (errors.length ? errors.map(e => <Text key={e} accessibilityRole="alert" style={typography.error}>{e}</Text>) : <Text style={typography.body}>Campos válidos para el contrato actual.</Text>)}

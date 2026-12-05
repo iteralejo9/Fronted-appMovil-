@@ -1,10 +1,11 @@
 import { ApiError, NetworkError, SessionEnded } from './session.ts';
 
-export const categories = { GLASS: 'Vidrio', ALUMINUM: 'Aluminio', ACCESSORY: 'Accesorio', OTHER: 'Otro' } as const;
+export const categories = { GLASS: 'Vidrio', ALUMINUM: 'Aluminio', ACCESSORY: 'Accesorio', TOOL: 'Herramienta', OTHER: 'Otro' } as const;
 export const units = { UNIT: 'Unidad', METER: 'Metro', SQUARE_METER: 'Metro cuadrado', KILOGRAM: 'Kilogramo', LITER: 'Litro' } as const;
+export const aluminumChargeModes = { POR_METRO: 'Por metro', BARRA_COMPLETA: 'Barra completa' } as const;
 export type Category = keyof typeof categories;
 export type Unit = keyof typeof units;
-export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; createdAt: string; updatedAt: string };
+export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; costPrice?: string | null; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; createdAt: string; updatedAt: string };
 export type InventoryError = 'offline' | 'expired' | 'denied' | 'unavailable' | 'error';
 type Request = (path: string) => Promise<unknown>;
 type Result<T> = { kind: 'ready'; value: T } | { kind: 'denied' } | { kind: 'stale' };
@@ -16,7 +17,7 @@ function productValid(value: unknown, companyId: string): value is Product {
   const nullableNumber = (v: unknown) => v === null || (typeof v === 'number' && Number.isInteger(v) && v > 0);
   return p.companyId === companyId && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.code === 'string' &&
     typeof p.category === 'string' && Object.hasOwn(categories, p.category) && typeof p.unit === 'string' && Object.hasOwn(units, p.unit) &&
-    typeof p.salePrice === 'string' && /^\d+\.\d{4}$/.test(p.salePrice) && typeof p.currency === 'string' && /^[A-Z]{3}$/.test(p.currency) &&
+    typeof p.salePrice === 'string' && /^\d+\.\d{4}$/.test(p.salePrice) && (p.costPrice === undefined || p.costPrice === null || (typeof p.costPrice === 'string' && /^\d+\.\d{4}$/.test(p.costPrice))) && typeof p.currency === 'string' && /^[A-Z]{3}$/.test(p.currency) &&
     (p.status === 'ACTIVE' || p.status === 'INACTIVE') && (p.thicknessMm === null || (typeof p.thicknessMm === 'string' && /^\d+\.\d{3}$/.test(p.thicknessMm))) &&
     nullableNumber(p.widthMm) && nullableNumber(p.heightMm) && nullableNumber(p.lengthMm) && nullableString(p.color) && nullableString(p.finish) && nullableString(p.profileType) &&
     typeof p.createdAt === 'string' && typeof p.updatedAt === 'string';
@@ -31,7 +32,9 @@ async function load<T>(request: Request, companyId: string, current: () => boole
   const response = await request(`${prefix}/products${productId === undefined ? '' : `/${encodeURIComponent(productId)}`}`);
   if (!current()) return { kind: 'stale' };
   if (productId === undefined ? !Array.isArray(response) || !response.every(p => productValid(p, companyId)) : !productValid(response, companyId) || response.id !== productId) throw new Error('Producto inválido');
-  return { kind: 'ready', value: response as T };
+  const canReadCost = context.permissions.includes('inventory.cost.read');
+  const sanitize = (p: Product): Product => { if (canReadCost) return p; const { costPrice: _cost, ...safe } = p; return safe; };
+  return { kind: 'ready', value: (Array.isArray(response) ? response.map(sanitize) : sanitize(response as Product)) as T };
 }
 export const loadProducts = (request: Request, companyId: string, current: () => boolean) => load<Product[]>(request, companyId, current);
 export const loadProduct = (request: Request, companyId: string, productId: string, current: () => boolean) => load<Product>(request, companyId, current, productId);
@@ -48,41 +51,49 @@ export function filterProducts(products: Product[], query: string, category: Cat
 }
 export const clearInventoryFilters = () => ({ query: '', category: 'ALL' as const });
 
-export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; currency: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string };
-export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', currency: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', color: '', finish: '', profileType: '' });
+export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; costPrice: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; aluminumChargeMode: string; color: string; finish: string; profileType: string };
+export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', costPrice: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', aluminumChargeMode: 'POR_METRO', color: '', finish: '', profileType: '' });
 /** Local validation supplements, but never replaces, server validation. */
-export function validateDraft(d: ProductDraft): string[] {
+export function validateDraft(d: ProductDraft, canReadCost = false): string[] {
   const errors: string[] = [];
   if (!/^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(d.code.trim().toUpperCase())) errors.push('Código inválido.');
   if (!d.name.trim() || d.name.trim().length > 160) errors.push('Nombre obligatorio, máximo 160 caracteres.');
   if (!Object.hasOwn(categories, d.category)) errors.push('Selecciona una categoría.');
   if (!Object.hasOwn(units, d.unit)) errors.push('Selecciona una unidad.');
+  if (d.category === 'ALUMINUM') {
+    if (!d.lengthMm) errors.push('El largo de la barra es obligatorio en milímetros.');
+    if (!Object.hasOwn(aluminumChargeModes, d.aluminumChargeMode)) errors.push('Selecciona una forma de cobro del aluminio.');
+    else if (d.aluminumChargeMode === 'POR_METRO' && d.unit !== 'METER') errors.push('El cobro por metro requiere la unidad Metro.');
+    else if (d.aluminumChargeMode === 'BARRA_COMPLETA' && d.unit !== 'UNIT' && d.unit !== 'METER') errors.push('Barra completa requiere la unidad Unidad o Metro.');
+  }
   if (!/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/.test(d.salePrice)) errors.push('Precio inválido: hasta 14 enteros y 4 decimales.');
-  if (!/^[A-Z]{3}$/.test(d.currency.trim().toUpperCase())) errors.push('Moneda: tres letras.');
+  if (canReadCost && d.costPrice && !/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/.test(d.costPrice)) errors.push('Costo inválido: hasta 14 enteros y 4 decimales.');
   if (d.thicknessMm && (!/^(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,3})?$/.test(d.thicknessMm) || !/[1-9]/.test(d.thicknessMm))) errors.push('Grosor inválido.');
   for (const [label, value] of [['Ancho', d.widthMm], ['Alto', d.heightMm], ['Largo', d.lengthMm]]) if (value && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647)) errors.push(`${label} debe ser un entero positivo en milímetros.`);
   for (const [label, value] of [['Color', d.color], ['Acabado', d.finish], ['Tipo de perfil', d.profileType]]) if (value && (!value.trim() || value.trim().length > 80)) errors.push(`${label}: máximo 80 caracteres.`);
   return errors;
 }
 
-export function productBody(d: ProductDraft): Record<string, string | number> {
-  if (validateDraft(d).length) throw new Error('Campos inválidos');
-  const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice, currency: d.currency.trim().toUpperCase() };
+export function productBody(d: ProductDraft, canReadCost = false): Record<string, string | number> {
+  if (validateDraft(d, canReadCost).length) throw new Error('Campos inválidos');
+  const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice };
+  if (canReadCost && d.costPrice) body.costPrice = d.costPrice;
+  if (d.category === 'ALUMINUM') body.aluminumChargeMode = d.aluminumChargeMode;
   if (d.thicknessMm) body.thicknessMm = d.thicknessMm;
   for (const key of ['widthMm', 'heightMm', 'lengthMm'] as const) if (d[key]) body[key] = Number(d[key]);
   for (const key of ['color', 'finish', 'profileType'] as const) if (d[key]) body[key] = d[key].trim();
   return body;
 }
 
-export async function canManageProducts(request: Request, companyId: string, current: () => boolean): Promise<'allowed' | 'denied' | 'stale'> {
+export async function canManageProducts(request: Request, companyId: string, current: () => boolean): Promise<{ kind: 'allowed'; canReadCost: boolean } | { kind: 'denied' } | { kind: 'stale' }> {
   const context = await request(`/companies/${encodeURIComponent(companyId)}/me/access`);
-  if (!current()) return 'stale';
+  if (!current()) return { kind: 'stale' };
   if (!context || typeof context !== 'object' || !('companyId' in context) || context.companyId !== companyId || !('permissions' in context) || !Array.isArray(context.permissions) || !context.permissions.every(p => typeof p === 'string')) throw new Error('Contexto inválido');
-  return context.permissions.includes('inventory.manage') ? 'allowed' : 'denied';
+  return context.permissions.includes('inventory.manage') ? { kind: 'allowed', canReadCost: context.permissions.includes('inventory.cost.read') } : { kind: 'denied' };
 }
 
-export async function createProduct(request: (path: string, init: RequestInit) => Promise<unknown>, companyId: string, draft: ProductDraft, current: () => boolean): Promise<'created' | 'stale'> {
-  const body = productBody(draft);
+export async function createProduct(request: (path: string, init: RequestInit) => Promise<unknown>, companyId: string, draft: ProductDraft, current: () => boolean, canReadCost = false): Promise<'created' | 'stale'> {
+  const body = productBody(draft, canReadCost);
   if (!current()) return 'stale';
   const response = await request(`/companies/${encodeURIComponent(companyId)}/products`, { method: 'POST', body: JSON.stringify(body) });
   if (!current()) return 'stale';
