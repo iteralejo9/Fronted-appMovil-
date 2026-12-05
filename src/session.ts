@@ -66,6 +66,7 @@ export class Session {
     this.refreshCandidate = null;
   }
   async restore() { return this.rotate(); }
+  async recoverSession() { const token=await this.rotate(); if(!token) throw new SessionEnded(); }
   private async rotate(): Promise<string | null> {
     if (this.rotating) return this.rotating;
     const generation = this.generation;
@@ -100,13 +101,13 @@ export class Session {
     const promise = run(); this.rotating = promise;
     try { return await promise; } finally { if (this.rotating === promise) this.rotating = null; }
   }
-  async request(path: string, init: RequestInit = {}) {
+  async request(path: string, init: RequestInit = {}, retryUnauthorized = true) {
     const generation = this.generation;
     const used = this.access;
     if (!used) throw new SessionEnded();
     const call = (token: string) => this.raw(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
     try { const result = await call(used); if (generation !== this.generation) throw new SessionEnded(); return result; } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      if (!(error instanceof ApiError) || error.status !== 401 || !retryUnauthorized) throw error;
       if (generation !== this.generation) throw new SessionEnded();
       const token = this.access && this.access !== used ? this.access : await this.rotate();
       if (!token || generation !== this.generation) throw new SessionEnded();
