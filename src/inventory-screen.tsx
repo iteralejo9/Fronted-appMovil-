@@ -5,7 +5,7 @@ import { session } from './api';
 import { ActionButton, Card, Screen, typography } from './components';
 import { useSession } from './context';
 import { colors } from './design';
-import { categories, units, classifyInventoryError, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
+import { categories, units, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 
 const messages: Record<InventoryError, string> = {
   offline: 'No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.',
@@ -70,6 +70,7 @@ function InventoryList({ companyId }: { companyId: string }) {
       <TextInput accessibilityLabel="Buscar por nombre o código" placeholder="Buscar por nombre o código" value={query} onChangeText={setQuery} style={inputStyle}/>
       <Text accessibilityRole="header" style={typography.section}>Categorías</Text>
       {(['ALL', ...Object.keys(categories)] as (Category | 'ALL')[]).map(key => <ActionButton key={key} title={`${category === key ? '✓ ' : ''}${key === 'ALL' ? 'Todas' : categories[key]}`} secondary={category !== key} onPress={() => setCategory(key)}/>)}
+      {(query !== '' || category !== 'ALL') && <ActionButton title="Limpiar filtros" secondary onPress={() => { const filters = clearInventoryFilters(); setQuery(filters.query); setCategory(filters.category); }}/>}
       {products.length === 0 ? <Card><Text style={typography.section}>Catálogo vacío</Text><Text style={typography.body}>Esta empresa aún no tiene productos.</Text></Card> : filtered.length === 0 ? <Card><Text style={typography.body}>No hay productos que coincidan con los filtros.</Text></Card> : filtered.map(p => <Card key={p.id}><Text accessibilityRole="header" style={typography.section}>{p.name}</Text><ProductFields product={p}/><ActionButton title={`Ver detalle de ${p.name}`} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/></Card>)}
     </>}
     <ActionButton title="Ver vista previa de producto · Sin guardar" secondary onPress={() => router.push('/inventory/new')}/>

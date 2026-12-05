@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { classifyInventoryError, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, type Product } from '../src/inventory.ts';
+import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, type Product } from '../src/inventory.ts';
 import { ApiError, NetworkError, SessionEnded } from '../src/session.ts';
 
 // In-memory test fixtures only; no records are written to any database.
@@ -44,6 +44,12 @@ test('filtra por nombre, código y categoría sin alterar lista original', () =>
   assert.deepEqual(filterProducts([product], 'vid-1', 'GLASS'), [product]);
   assert.deepEqual(filterProducts([product], 'VIDRIO', 'ALL'), [product]);
   assert.deepEqual(filterProducts([product], '', 'ALUMINUM'), []);
+});
+test('limpiar filtros restablece búsqueda y categoría y muestra los productos', () => {
+  assert.deepEqual(filterProducts([product], 'inexistente', 'ALUMINUM'), []);
+  const filters = clearInventoryFilters();
+  assert.deepEqual(filters, { query: '', category: 'ALL' });
+  assert.deepEqual(filterProducts([product], filters.query, filters.category), [product]);
 });
 test('errores distinguen permiso, disponibilidad, sesión y red', () => {
   assert.equal(classifyInventoryError(new NetworkError()), 'offline');

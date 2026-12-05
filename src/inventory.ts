@@ -46,6 +46,7 @@ export function filterProducts(products: Product[], query: string, category: Cat
   const q = query.trim().toLocaleLowerCase();
   return products.filter(p => (category === 'ALL' || p.category === category) && (p.name.toLocaleLowerCase().includes(q) || p.code.toLocaleLowerCase().includes(q)));
 }
+export const clearInventoryFilters = () => ({ query: '', category: 'ALL' as const });
 
 export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; currency: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string };
 export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', currency: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', color: '', finish: '', profileType: '' });
