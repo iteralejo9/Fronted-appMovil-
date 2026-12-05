@@ -1,11 +1,32 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, type Product } from '../src/inventory.ts';
+import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, productBody, canManageProducts, createProduct, type Product } from '../src/inventory.ts';
 import { ApiError, NetworkError, SessionEnded } from '../src/session.ts';
 
 // In-memory test fixtures only; no records are written to any database.
 const product: Product = { id: 'p', companyId: 'a', code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.2500', currency: 'USD', status: 'ACTIVE', thicknessMm: '3.000', widthMm: 100, heightMm: null, lengthMm: null, color: null, finish: null, profileType: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' };
 const access = { companyId: 'a', permissions: ['inventory.read'] };
+test('crear: cuerpo estricto, números dimensionales y sin campos opcionales vacíos', async () => {
+  const draft = { ...emptyDraft(), code: ' vid-1 ', name: ' Vidrio ', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', currency: 'usd', widthMm: '100' };
+  assert.deepEqual(productBody(draft), { code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', currency: 'USD', widthMm: 100 });
+  let calls = 0;
+  assert.equal(await createProduct(async (path, init) => { calls++; assert.equal(path, '/companies/a/products'); assert.equal(init.method, 'POST'); assert.deepEqual(JSON.parse(String(init.body)), productBody(draft)); return product; }, 'a', draft, () => true), 'created');
+  assert.equal(calls, 1);
+  await assert.rejects(createProduct(async () => product, 'a', { ...draft, salePrice: '-1' }, () => true));
+  await assert.rejects(createProduct(async () => ({ ...product, companyId: 'b' }), 'a', draft, () => true));
+});
+test('crear: permiso manage y respuestas tardías se descartan', async () => {
+  assert.equal(await canManageProducts(async () => access, 'a', () => true), 'denied');
+  assert.equal(await canManageProducts(async () => ({ companyId: 'a', permissions: ['inventory.manage'] }), 'a', () => true), 'allowed');
+  await assert.rejects(canManageProducts(async () => ({ companyId: 'b', permissions: ['inventory.manage'] }), 'a', () => true));
+  let resolve!: (value: unknown) => void; let current = true;
+  const wait = new Promise<unknown>(r => { resolve = r; });
+  const draft = { ...emptyDraft(), code: 'A', name: 'A', category: 'GLASS', unit: 'UNIT', salePrice: '0', currency: 'USD' };
+  const pending = createProduct(async () => wait, 'a', draft, () => current);
+  current = false; resolve(product);
+  assert.equal(await pending, 'stale');
+  assert.equal(await canManageProducts(async () => access, 'a', () => false), 'stale');
+});
 test('lista y detalle consultan contexto y rutas GET con empresa y producto', async () => {
   const paths: string[] = [];
   const request = async (path: string) => { paths.push(path); return path.endsWith('me/access') ? access : path.endsWith('/products') ? [product] : product; };

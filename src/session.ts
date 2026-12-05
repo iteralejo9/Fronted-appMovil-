@@ -114,6 +114,15 @@ export class Session {
       catch (retryError) { if (generation === this.generation && this.access === token && retryError instanceof ApiError && retryError.status === 401) { this.access = null; let refresh: string | null = null; try { refresh = await this.storage(async () => { const value = await this.store.get(); if (generation !== this.generation) throw new SessionEnded(); await this.store.set(''); return value; }, generation); } catch {} if (generation === this.generation) this.onExpired?.(); if (refresh) { try { await this.post('/auth/logout', {refreshToken:refresh}); } catch {} } } throw retryError; }
     }
   }
+  /** Mutations are never replayed automatically, including after a 401. */
+  async requestOnce(path: string, init: RequestInit = {}) {
+    const generation = this.generation;
+    const token = this.access;
+    if (!token) throw new SessionEnded();
+    const result = await this.raw(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+    if (generation !== this.generation) throw new SessionEnded();
+    return result;
+  }
   logout(): Promise<{local: boolean; remote: boolean}> {
     if (this.loggingOut) return this.loggingOut;
     ++this.generation; this.access = null;

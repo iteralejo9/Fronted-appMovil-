@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { session } from './api';
 import { ActionButton, Card, Screen, typography } from './components';
 import { useSession } from './context';
 import { colors } from './design';
-import { categories, units, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
+import { categories, units, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
+import { ApiError, SessionEnded } from './session';
 
 const messages: Record<InventoryError, string> = {
   offline: 'No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.',
@@ -73,7 +74,7 @@ function InventoryList({ companyId }: { companyId: string }) {
       {(query !== '' || category !== 'ALL') && <ActionButton title="Limpiar filtros" secondary onPress={() => { const filters = clearInventoryFilters(); setQuery(filters.query); setCategory(filters.category); }}/>}
       {products.length === 0 ? <Card><Text style={typography.section}>Catálogo vacío</Text><Text style={typography.body}>Esta empresa aún no tiene productos.</Text></Card> : filtered.length === 0 ? <Card><Text style={typography.body}>No hay productos que coincidan con los filtros.</Text></Card> : filtered.map(p => <Card key={p.id}><Text accessibilityRole="header" style={typography.section}>{p.name}</Text><ProductFields product={p}/><ActionButton title={`Ver detalle de ${p.name}`} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/></Card>)}
     </>}
-    <ActionButton title="Ver vista previa de producto · Sin guardar" secondary onPress={() => router.push('/inventory/new')}/>
+    <ActionButton title="Nuevo producto" secondary onPress={() => router.push('/inventory/new')}/>
     <ActionButton title="Volver al inicio" secondary onPress={() => router.replace('/dashboard')}/>
   </>;
 }
@@ -100,22 +101,58 @@ const fields: { key: keyof ProductDraft; label: string }[] = [
   { key: 'thicknessMm', label: 'Grosor opcional (mm)' }, { key: 'widthMm', label: 'Ancho opcional (mm)' }, { key: 'heightMm', label: 'Alto opcional (mm)' }, { key: 'lengthMm', label: 'Largo opcional (mm)' },
   { key: 'color', label: 'Color opcional' }, { key: 'finish', label: 'Acabado opcional' }, { key: 'profileType', label: 'Tipo de perfil opcional' },
 ];
-function DraftForm() {
+function DraftForm({ companyId, authenticated }: { companyId: string; authenticated: boolean }) {
   const [draft, setDraft] = useState<ProductDraft>(emptyDraft);
   const [checked, setChecked] = useState(false);
+  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied' | 'error'>('loading');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const sending = useRef(false);
+  const interrupted = useRef(false);
+  const epoch = useRef(0);
+  const scope = useRef({ companyId, authenticated, active: false });
+  scope.current.companyId = companyId; scope.current.authenticated = authenticated;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    scope.current.active = true; ++epoch.current;
+    if (interrupted.current) { setBusy(false); setLocked(true); setMessage('No se pudo confirmar si se creó el producto. Consulta el catálogo antes de intentar de nuevo.'); }
+    const current = () => active && scope.current.active && scope.current.companyId === companyId && scope.current.authenticated;
+    setAccess('loading');
+    void canManageProducts(path => session.request(path), companyId, current).then(result => { if (current() && result !== 'stale') setAccess(result); }).catch(() => { if (current()) setAccess('error'); });
+    return () => { if (sending.current) interrupted.current = true; active = false; scope.current.active = false; ++epoch.current; };
+  }, [companyId, authenticated]));
   const errors = checked ? validateDraft(draft) : [];
-  return <><Card><Text style={typography.body}>Vista previa: el guardado está deshabilitado y no se envían datos.</Text>
-    {fields.map(({ key, label }) => <View key={key} style={{ gap: 6 }}><Text style={typography.body}>{label}</Text><TextInput accessibilityLabel={label} value={draft[key]} onChangeText={value => setDraft(d => ({ ...d, [key]: value }))} style={inputStyle}/></View>)}
-    <Text style={typography.section}>Categoría</Text>{(Object.keys(categories) as Category[]).map(key => <ActionButton key={key} title={`${draft.category === key ? '✓ ' : ''}${categories[key]}`} secondary={draft.category !== key} onPress={() => setDraft(d => ({ ...d, category: key }))}/>)}
-    <Text style={typography.section}>Unidad</Text>{(Object.keys(units) as (keyof typeof units)[]).map(key => <ActionButton key={key} title={`${draft.unit === key ? '✓ ' : ''}${units[key]}`} secondary={draft.unit !== key} onPress={() => setDraft(d => ({ ...d, unit: key }))}/>)}
+  const submit = async () => {
+    setChecked(true);
+    if (sending.current || locked || access !== 'allowed' || validateDraft(draft).length) return;
+    sending.current = true; setBusy(true); setMessage('');
+    const started = epoch.current;
+    const current = () => epoch.current === started && scope.current.active && scope.current.companyId === companyId && scope.current.authenticated;
+    try {
+      const result = await createProduct((path, init) => session.requestOnce(path, init), companyId, draft, current);
+      if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); }
+    } catch (error) {
+      if (!current()) return;
+      if (error instanceof ApiError && error.status === 400) setMessage('El servidor rechazó los datos. Revísalos.');
+      else if (error instanceof ApiError && error.status === 409) setMessage('Ya existe un producto con este código.');
+      else if (error instanceof ApiError && [401, 403, 404].includes(error.status) || error instanceof SessionEnded) { setLocked(true); setMessage('Sesión, permiso o empresa no disponibles. Vuelve a iniciar sesión o consulta al administrador.'); }
+      else { setLocked(true); setMessage('No se pudo confirmar si se creó el producto. Consulta el catálogo antes de intentar de nuevo; no se reenviará automáticamente.'); }
+    } finally { sending.current = false; if (current()) setBusy(false); }
+  };
+  return <><Card>{access === 'loading' ? <Text style={typography.body}>Comprobando permisos…</Text> : access !== 'allowed' ? <Text accessibilityRole="alert" style={typography.error}>{access === 'denied' ? 'No tienes permiso para crear productos.' : 'No se pudieron comprobar los permisos. Vuelve al catálogo e inténtalo de nuevo.'}</Text> : <>
+    {fields.map(({ key, label }) => <View key={key} style={{ gap: 6 }}><Text style={typography.body}>{label}</Text><TextInput accessibilityLabel={label} editable={!busy && !locked} value={draft[key]} onChangeText={value => setDraft(d => ({ ...d, [key]: value }))} style={inputStyle}/></View>)}
+    <Text style={typography.section}>Categoría</Text>{(Object.keys(categories) as Category[]).map(key => <ActionButton key={key} title={`${draft.category === key ? '✓ ' : ''}${categories[key]}`} disabled={busy || locked} secondary={draft.category !== key} onPress={() => setDraft(d => ({ ...d, category: key }))}/>)}
+    <Text style={typography.section}>Unidad</Text>{(Object.keys(units) as (keyof typeof units)[]).map(key => <ActionButton key={key} title={`${draft.unit === key ? '✓ ' : ''}${units[key]}`} disabled={busy || locked} secondary={draft.unit !== key} onPress={() => setDraft(d => ({ ...d, unit: key }))}/>)}
     <ActionButton title="Comprobar campos" secondary onPress={() => setChecked(true)}/>
-    {checked && (errors.length ? errors.map(e => <Text key={e} accessibilityRole="alert" style={typography.error}>{e}</Text>) : <Text style={typography.body}>Campos válidos para el contrato actual. Guardado no disponible.</Text>)}
-    <ActionButton title="Guardar producto · No disponible" disabled onPress={() => {}}/>
-  </Card><ActionButton title="Volver a inventario" secondary onPress={() => router.replace('/inventory')}/></>;
+    {checked && (errors.length ? errors.map(e => <Text key={e} accessibilityRole="alert" style={typography.error}>{e}</Text>) : <Text style={typography.body}>Campos válidos para el contrato actual.</Text>)}
+    <ActionButton title={busy ? 'Guardando…' : 'Guardar producto'} disabled={busy || locked} onPress={() => void submit()}/>
+    {message !== '' && <Text accessibilityRole="alert" style={typography.body}>{message}</Text>}
+  </>}</Card><ActionButton title="Volver a inventario" secondary onPress={() => router.replace('/inventory')}/></>;
 }
 export function ProductDraftScreen() {
   const s = useSession();
   useFocusEffect(useCallback(() => { if (s.ready && !s.authenticated) router.replace('/'); else if (s.ready && !s.company) router.replace('/companies'); }, [s.ready, s.authenticated, s.company?.id]));
   if (!s.authenticated || !s.company) return null;
-  return <Screen><Text style={typography.eyebrow}>CATÁLOGO · {s.company.name}</Text><Text accessibilityRole="header" style={typography.title}>Nuevo producto · Vista previa</Text><DraftForm key={s.company.id}/></Screen>;
+  return <Screen><Text style={typography.eyebrow}>CATÁLOGO · {s.company.name}</Text><Text accessibilityRole="header" style={typography.title}>Nuevo producto</Text><DraftForm key={s.company.id} companyId={s.company.id} authenticated={s.authenticated}/></Screen>;
 }

@@ -50,7 +50,7 @@ export const clearInventoryFilters = () => ({ query: '', category: 'ALL' as cons
 
 export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; currency: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string };
 export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', currency: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', color: '', finish: '', profileType: '' });
-/** Mirrors the POST contract for preview only; no network write is exposed here. */
+/** Local validation supplements, but never replaces, server validation. */
 export function validateDraft(d: ProductDraft): string[] {
   const errors: string[] = [];
   if (!/^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(d.code.trim().toUpperCase())) errors.push('Código inválido.');
@@ -63,4 +63,29 @@ export function validateDraft(d: ProductDraft): string[] {
   for (const [label, value] of [['Ancho', d.widthMm], ['Alto', d.heightMm], ['Largo', d.lengthMm]]) if (value && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647)) errors.push(`${label} debe ser un entero positivo en milímetros.`);
   for (const [label, value] of [['Color', d.color], ['Acabado', d.finish], ['Tipo de perfil', d.profileType]]) if (value && (!value.trim() || value.trim().length > 80)) errors.push(`${label}: máximo 80 caracteres.`);
   return errors;
+}
+
+export function productBody(d: ProductDraft): Record<string, string | number> {
+  if (validateDraft(d).length) throw new Error('Campos inválidos');
+  const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice, currency: d.currency.trim().toUpperCase() };
+  if (d.thicknessMm) body.thicknessMm = d.thicknessMm;
+  for (const key of ['widthMm', 'heightMm', 'lengthMm'] as const) if (d[key]) body[key] = Number(d[key]);
+  for (const key of ['color', 'finish', 'profileType'] as const) if (d[key]) body[key] = d[key].trim();
+  return body;
+}
+
+export async function canManageProducts(request: Request, companyId: string, current: () => boolean): Promise<'allowed' | 'denied' | 'stale'> {
+  const context = await request(`/companies/${encodeURIComponent(companyId)}/me/access`);
+  if (!current()) return 'stale';
+  if (!context || typeof context !== 'object' || !('companyId' in context) || context.companyId !== companyId || !('permissions' in context) || !Array.isArray(context.permissions) || !context.permissions.every(p => typeof p === 'string')) throw new Error('Contexto inválido');
+  return context.permissions.includes('inventory.manage') ? 'allowed' : 'denied';
+}
+
+export async function createProduct(request: (path: string, init: RequestInit) => Promise<unknown>, companyId: string, draft: ProductDraft, current: () => boolean): Promise<'created' | 'stale'> {
+  const body = productBody(draft);
+  if (!current()) return 'stale';
+  const response = await request(`/companies/${encodeURIComponent(companyId)}/products`, { method: 'POST', body: JSON.stringify(body) });
+  if (!current()) return 'stale';
+  if (!productValid(response, companyId)) throw new Error('Respuesta de creación inválida');
+  return 'created';
 }
