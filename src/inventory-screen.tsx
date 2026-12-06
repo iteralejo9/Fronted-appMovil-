@@ -7,6 +7,7 @@ import { useSession } from './context';
 import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
+import { ProductEdit } from './product-edit-screen';
 
 const messages: Record<InventoryError, string> = {
   offline: 'No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.',
@@ -91,10 +92,19 @@ export function ProductDetailScreen() {
   const params = useLocalSearchParams<{ productId?: string }>();
   const id = typeof params.productId === 'string' ? params.productId : '';
   const { s, current, retry } = useInventory<Product>(id);
+  const [editing, setEditing] = useState(false);
+  const [manageScope, setManageScope] = useState('');
+  const companyId = s.company?.id;
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setManageScope('');
+    if (companyId && s.authenticated) void canManageProducts(path => session.request(path), companyId, () => active).then(result => { if (active && result.kind === 'allowed') setManageScope(`${companyId}:${id}`); }).catch(() => {});
+    return () => { active = false; };
+  }, [companyId, id, s.authenticated]));
   if (!s.authenticated || !s.company) return null;
   const kind = current?.kind ?? 'loading';
   return <Screen><Text style={typography.eyebrow}>CATÁLOGO · {s.company.name}</Text><Text accessibilityRole="header" style={typography.title}>Detalle de producto</Text>
-    {kind !== 'ready' ? <Status kind={kind} retry={retry}/> : current?.value && <Card><Text accessibilityRole="header" style={typography.section}>{current.value.name}</Text><ProductFields product={current.value}/></Card>}
+    {kind !== 'ready' ? <Status kind={kind} retry={retry}/> : current?.value && (editing && manageScope === `${s.company.id}:${id}` ? <ProductEdit key={`${s.company.id}:${id}`} product={current.value} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); retry(); }}/> : <Card><Text accessibilityRole="header" style={typography.section}>{current.value.name}</Text><ProductFields product={current.value}/>{manageScope === `${s.company.id}:${id}` && <ActionButton title="Editar producto" secondary onPress={() => setEditing(true)}/>}</Card>)}
     <ActionButton title="Volver a inventario" secondary onPress={() => router.replace('/inventory')}/></Screen>;
 }
 

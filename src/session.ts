@@ -25,7 +25,7 @@ export class Session {
   }
   private base: string; private store: Store; private fetcher: typeof fetch; private timeoutMs: number;
   onExpired: (() => void) | null = null;
-  constructor(base: string, store: Store, fetcher: typeof fetch = fetch, timeoutMs = 15000) { this.base = base; this.store = store; this.fetcher = fetcher; this.timeoutMs = timeoutMs; }
+  constructor(base: string, store: Store, fetcher: typeof fetch = fetch, timeoutMs = 15000) { this.base = base; this.store = store; this.fetcher = (input, init) => fetcher(input, init); this.timeoutMs = timeoutMs; }
   private async raw(path: string, init: RequestInit = {}) {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
