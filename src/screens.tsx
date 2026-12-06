@@ -5,7 +5,7 @@ import { session, configurationError } from './api';
 import { useSession, type Company } from './context';
 import { ActionButton, Card, Screen, typography } from './components';
 import { colors } from './design';
-import { modules, parseAccess, type Access } from './access';
+import { accessFailure, accessFailureMessage, dashboardSections, parseAccess, type Access, type AccessFailure } from './access';
 import { currentContextRevision } from './context';
 const styles=StyleSheet.create({page:{flexGrow:1,padding:24,backgroundColor:colors.background,gap:16},brand:{color:colors.tealButton,fontSize:16,fontWeight:'700'},title:{color:colors.navy,fontSize:29,fontWeight:'700'},text:{color:colors.text,fontSize:16,lineHeight:24},card:{backgroundColor:colors.surface,padding:20,borderRadius:14,gap:12,borderWidth:1,borderColor:colors.border},button:{backgroundColor:colors.tealButton,padding:15,borderRadius:10,minHeight:48,alignItems:'center',justifyContent:'center'},secondary:{backgroundColor:colors.navy},buttonText:{color:'white',fontSize:16,fontWeight:'700'},input:{borderWidth:1,borderColor:'#627d89',backgroundColor:'white',borderRadius:9,padding:12,fontSize:16,minHeight:48,color:colors.navy},error:{color:colors.error,fontSize:16,lineHeight:23},label:{color:colors.navy,fontSize:16,fontWeight:'600'}});
 function Button({title,onPress,secondary,disabled}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}) {return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled:!!disabled}} disabled={disabled} onPress={onPress} style={[styles.button,secondary&&styles.secondary,disabled&&{opacity:.55}]}><Text style={styles.buttonText}>{title}</Text></Pressable>}
@@ -18,32 +18,36 @@ export function Companies() {const s=useSession(); const [list,L]=useState<Compa
 export function CreateCompany(){const s=useSession();const [name,N]=useState(''),[error,X]=useState(''),[busy,B]=useState(false);useEffect(()=>{if(s.ready&&!s.authenticated)router.replace('/')},[s.ready,s.authenticated]);if(!s.authenticated)return null;const submit=async()=>{if(busy)return;if(!name.trim()||name.trim().length>100){X('Escribe un nombre de empresa de hasta 100 caracteres.');return}B(true);X('');try{await session.request('/companies',{method:'POST',body:JSON.stringify({name})});router.replace('/companies')}catch(e){X(message(e)+' Si hubo una interrupción, revisa la lista antes de volver a intentar.')}finally{B(false)}};return <Page><Text style={styles.title}>Nueva empresa</Text><Text style={styles.text}>Crea un espacio para tu negocio.</Text><Input label="Nombre de la empresa" value={name} onChangeText={N}/>{!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}<Button title={busy?'Creando…':'Crear empresa'} disabled={busy} onPress={()=>void submit()}/></Page>}
 export function Dashboard() {
   const s = useSession();
-  const [error, X] = useState(''), [access, V] = useState<Access | null>(null), [attempt, A] = useState(0);
+  const [error, X] = useState<AccessFailure | null>(null), [access, V] = useState<Access | null>(null), [attempt, A] = useState(0);
   useFocusEffect(useCallback(() => {
-    let active = true; const revision = currentContextRevision(); V(null); X('');
+    let active = true; const revision = currentContextRevision(); V(null); X(null);
     if (!s.ready) return;
     if (!s.authenticated) { router.replace('/'); return; }
     if (!s.company) { router.replace('/companies'); return; }
     const id = s.company.id;
-    session.request('/companies/' + encodeURIComponent(id) + '/me/access').then(result => { const verified = parseAccess(result, id); if (active && revision === currentContextRevision()) V(verified); }).catch(e => { if (active && revision === currentContextRevision()) X(message(e)); });
+    session.request('/companies/' + encodeURIComponent(id) + '/me/access').then(result => { const verified = parseAccess(result, id); if (active && revision === currentContextRevision()) V(verified); }).catch(e => { if (active && revision === currentContextRevision()) X(accessFailure(e)); });
     return () => { active = false; };
   }, [s.ready, s.authenticated, s.company?.id, attempt]));
   if (!s.authenticated || !s.company) return null;
   const current = access?.companyId === s.company.id ? access : null;
-  const allowed = current ? modules(current) : null;
+  const sections = current ? dashboardSections(current) : [];
   return <Screen>
     <Text style={typography.eyebrow}>VIDRIALUMCONTROL · ESPACIO DE TRABAJO</Text>
     {current && <><Text accessibilityRole="header" style={typography.title}>{s.company.name}</Text><Text style={typography.muted}>Tu empresa seleccionada</Text></>}
-    {!!error ? <Card><Text accessibilityRole="alert" style={typography.error}>{error}</Text><ActionButton title="Reintentar verificación" onPress={() => A(attempt + 1)}/></Card> : !current ? <Card><ActivityIndicator color={colors.tealButton} accessibilityLabel="Verificando acceso"/><Text style={typography.body}>Verificando acceso…</Text></Card> : <>
+    {error ? <Card style={{ backgroundColor: colors.errorBackground }}><Text accessibilityRole="alert" style={typography.error}>{accessFailureMessage[error]}</Text>{(error === 'offline' || error === 'error') && <ActionButton title="Reintentar" onPress={() => A(attempt + 1)}/>}{error === 'expired' && <ActionButton title="Volver a entrar" onPress={() => void s.logout().then(() => router.replace('/'))}/>}</Card> : !current ? <Card><ActivityIndicator color={colors.tealButton} accessibilityLabel="Verificando acceso"/><Text style={typography.body}>Verificando acceso…</Text></Card> : <>
       <Card style={{ backgroundColor: colors.tealLight }}>
         <Text style={typography.eyebrow}>TU ESPACIO DE TRABAJO</Text>
         <Text accessibilityRole="header" style={typography.section}>Todo tu trabajo en un lugar</Text>
         <Text style={typography.body}>Elige una sección para continuar.</Text>
       </Card>
       <Text accessibilityRole="header" style={typography.section}>Tu trabajo</Text>
-      {allowed && (allowed.newOrder || allowed.commands || allowed.delivery) && <Card><Text style={typography.section}>Pedidos</Text>{allowed.newOrder && <ActionButton title="Nuevo pedido" onPress={() => router.push('/new-order')}/>} {allowed.commands && <ActionButton title="Mis comandas" secondary onPress={() => router.push('/commands')}/>} {allowed.delivery && <ActionButton title="Entrega y cobro" secondary onPress={() => router.push('/delivery')}/>}</Card>}
-      {allowed?.inventory && <Card><Text style={typography.section}>Inventario</Text><Text style={typography.body}>Consulta el catálogo de productos.</Text><ActionButton title="Ver inventario" secondary onPress={() => router.push('/inventory')}/></Card>}
-      {allowed && (allowed.areas || allowed.team) && <Card><Text style={typography.section}>Tu empresa</Text>{allowed.areas && <ActionButton title="Ver áreas" secondary onPress={() => router.push('/areas')}/>} {allowed.team && <ActionButton title="Ver equipo" secondary onPress={() => router.push('/team')}/>}</Card>}
+      {sections.length === 0
+        ? <Card><Text style={typography.body}>Todavía no tienes un rol en esta empresa.</Text><Text style={typography.muted}>Pide al dueño que te asigne uno.</Text><ActionButton title="Actualizar" secondary onPress={() => A(attempt + 1)}/></Card>
+        : sections.map(section => <Card key={section.title}>
+            <Text style={typography.section}>{section.title}</Text>
+            {section.description ? <Text style={typography.body}>{section.description}</Text> : null}
+            {section.actions.map(action => <ActionButton key={action.route} title={action.title} secondary={!action.primary} onPress={() => router.push(action.route)}/>)}
+          </Card>)}
     </>}
     <ActionButton title="Cambiar empresa" secondary onPress={() => { s.setCompany(null); router.replace('/companies'); }}/>
     <ActionButton title="Cerrar sesión" secondary onPress={() => void s.logout().then(() => router.replace('/'))}/>

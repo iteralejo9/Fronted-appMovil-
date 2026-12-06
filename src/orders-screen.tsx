@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, Alert, Text, TextInput, View} from 'react-native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {router, useFocusEffect} from 'expo-router';
 import {ActionButton, Card, Screen, typography} from './components';
@@ -10,14 +10,17 @@ import {pendingOperations} from './pending-orders-native';
 import type {Pending} from './pending-orders';
 import {colors, areaColors, operationalStatus, financialStatus, space} from './design';
 import {ApiError} from './session';
-import {parseAccess, modules, hasArea, type Access} from './access';
+import {accessFailure, accessFailureMessage, parseAccess, modules, hasArea, type Access, type AccessFailure} from './access';
 const request = session.request.bind(session);
 function Chip({item, prefix}:{item:{fg:string;bg:string;label:string;icon:string};prefix:string}) { return <View accessibilityLabel={`${prefix}: ${item.label}`} style={{backgroundColor:item.bg,flexDirection:'row',alignItems:'center',gap:space.sm,padding:space.sm,alignSelf:'flex-start'}}><MaterialCommunityIcons name={item.icon as React.ComponentProps<typeof MaterialCommunityIcons>['name']} size={18} color={item.fg}/><Text style={[typography.body,{color:item.fg}]}>{item.label}</Text></View> }
 function Shell({title,children}:{title:string;children:React.ReactNode}) { const s=useSession(); useEffect(()=>{if(s.ready&&!s.authenticated) router.replace('/'); else if(s.ready&&!s.company) router.replace('/companies')},[s.ready,s.authenticated,s.company]); if(!s.authenticated||!s.company)return null; return <Screen><Text accessibilityRole="header" style={typography.title}>{title}</Text>{children}</Screen>; }
+/** Verifica en el servidor, al enfocar la pantalla, que el rol permite esta sección (también al llegar por enlace directo). */
 function Guard({kind,children}:{kind:'newOrder'|'commands'|'delivery';children:(access:Access)=>React.ReactNode}) {
- const s=useSession(); const [access,setAccess]=useState<Access|null>(null),[error,setError]=useState('');
- useFocusEffect(useCallback(()=>{let active=true;const revision=currentContextRevision();setAccess(null);setError('');if(!s.authenticated||!s.company)return;const id=s.company.id;session.request(`/companies/${encodeURIComponent(id)}/me/access`).then(v=>{const a=parseAccess(v,id);if(active&&revision===currentContextRevision()){if(modules(a)[kind])setAccess(a);else setError('No tienes acceso a esta sección.')}}).catch(()=>{if(active&&revision===currentContextRevision())setError('No se pudo verificar el acceso. Vuelve a intentarlo.');});return()=>{active=false}},[s.authenticated,s.company?.id,kind]));
- return <>{error?<Text accessibilityRole="alert" style={typography.error}>{error}</Text>:access && access.companyId===s.company?.id?children(access):<Text style={typography.body}>Verificando acceso…</Text>}</>;
+ const s=useSession(); const [access,setAccess]=useState<Access|null>(null),[error,setError]=useState<AccessFailure|null>(null),[attempt,setAttempt]=useState(0);
+ useFocusEffect(useCallback(()=>{let active=true;const revision=currentContextRevision();setAccess(null);setError(null);if(!s.authenticated||!s.company)return;const id=s.company.id;session.request(`/companies/${encodeURIComponent(id)}/me/access`).then(v=>{const a=parseAccess(v,id);if(active&&revision===currentContextRevision()){if(modules(a)[kind])setAccess(a);else setError('denied')}}).catch(e=>{if(active&&revision===currentContextRevision())setError(accessFailure(e));});return()=>{active=false}},[s.authenticated,s.company?.id,kind,attempt]));
+ if(error)return <Card style={{backgroundColor:colors.errorBackground}}><Text accessibilityRole="alert" style={typography.error}>{accessFailureMessage[error]}</Text>{(error==='offline'||error==='error')?<ActionButton title="Reintentar" onPress={()=>setAttempt(n=>n+1)}/>:<ActionButton title="Volver al inicio" secondary onPress={()=>router.replace(error==='expired'?'/':'/dashboard')}/>}</Card>;
+ if(!access||access.companyId!==s.company?.id)return <Card><ActivityIndicator color={colors.tealButton} accessibilityLabel="Verificando acceso"/><Text style={typography.body}>Verificando acceso…</Text></Card>;
+ return <>{children(access)}</>;
 }
 function message(e:unknown){return e instanceof Error?e.message:'No se pudo completar la solicitud.'}
 function SessionRecovery({company,member,onRecovered}:{company:string;member:string;onRecovered:()=>void}) {
