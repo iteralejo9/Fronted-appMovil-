@@ -22,6 +22,7 @@
   },
   "homepage": "https://github.com/iteralejo9/Fronted-appMovil-#readme",
   "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
