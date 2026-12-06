@@ -3,6 +3,23 @@ import { ApiError, NetworkError, SessionEnded } from './session.ts';
 export const categories = { GLASS: 'Vidrio', ALUMINUM: 'Aluminio', ACCESSORY: 'Accesorio', TOOL: 'Herramienta', OTHER: 'Otro' } as const;
 export const units = { UNIT: 'Unidad', METER: 'Metro', SQUARE_METER: 'Metro cuadrado', KILOGRAM: 'Kilogramo', LITER: 'Litro' } as const;
 export const aluminumChargeModes = { POR_METRO: 'Por metro', BARRA_COMPLETA: 'Barra completa' } as const;
+export const productColors = { ALUMINUM: ['Negro', 'Madera claro', 'Madera oscuro', 'Natural', 'Blanco'], GLASS: ['Claro', 'Bronce', 'Gris', 'Verde', 'Azul', 'Reflectivo', 'Espejo', 'Esmerilado/Satinado', 'Catedral'] } as const;
+/** Las dimensiones del formulario están en cm, con precisión de 1 mm. */
+export function cmToMm(input: string, thickness = false): string | null {
+  const text = input.trim().replace(',', '.');
+  if (!/^\d+(?:\.\d)?$/.test(text)) return null;
+  const [whole, fraction = ''] = text.split('.');
+  if (whole.length > 10) return null;
+  const scaled = Number(whole) * 10000 + Number(fraction.padEnd(4, '0'));
+  if (scaled === 0) return null;
+  if (!thickness) return scaled / 1000 <= 2147483647 ? String(scaled / 1000) : null;
+  const mmThousandths = scaled;
+  if (mmThousandths >= 10000000000) return null;
+  return `${Math.floor(mmThousandths / 1000)}.${String(mmThousandths % 1000).padStart(3, '0')}`;
+}
+export function formatInventoryCm(mm: number | string): string {
+  return `${new Intl.NumberFormat('es-EC', { maximumFractionDigits: 4 }).format(Number(mm) / 10)} cm`;
+}
 export type Category = keyof typeof categories;
 export type Unit = keyof typeof units;
 export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; costPrice?: string | null; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; createdAt: string; updatedAt: string };
@@ -61,15 +78,15 @@ export function validateDraft(d: ProductDraft, canReadCost = false): string[] {
   if (!Object.hasOwn(categories, d.category)) errors.push('Selecciona una categoría.');
   if (!Object.hasOwn(units, d.unit)) errors.push('Selecciona una unidad.');
   if (d.category === 'ALUMINUM') {
-    if (!d.lengthMm) errors.push('El largo de la barra es obligatorio en milímetros.');
+    if (!d.lengthMm) errors.push('El largo de la barra es obligatorio en centímetros.');
     if (!Object.hasOwn(aluminumChargeModes, d.aluminumChargeMode)) errors.push('Selecciona una forma de cobro del aluminio.');
     else if (d.aluminumChargeMode === 'POR_METRO' && d.unit !== 'METER') errors.push('El cobro por metro requiere la unidad Metro.');
     else if (d.aluminumChargeMode === 'BARRA_COMPLETA' && d.unit !== 'UNIT' && d.unit !== 'METER') errors.push('Barra completa requiere la unidad Unidad o Metro.');
   }
   if (!/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/.test(d.salePrice)) errors.push('Precio inválido: hasta 14 enteros y 4 decimales.');
   if (canReadCost && d.costPrice && !/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/.test(d.costPrice)) errors.push('Costo inválido: hasta 14 enteros y 4 decimales.');
-  if (d.thicknessMm && (!/^(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,3})?$/.test(d.thicknessMm) || !/[1-9]/.test(d.thicknessMm))) errors.push('Grosor inválido.');
-  for (const [label, value] of [['Ancho', d.widthMm], ['Alto', d.heightMm], ['Largo', d.lengthMm]]) if (value && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647)) errors.push(`${label} debe ser un entero positivo en milímetros.`);
+  if (d.thicknessMm && !cmToMm(d.thicknessMm, true)) errors.push('Grosor: usa centímetros positivos con hasta un decimal.');
+  for (const [label, value] of [['Ancho', d.widthMm], ['Alto', d.heightMm], ['Largo', d.lengthMm]]) if (value && !cmToMm(value)) errors.push(`${label}: usa centímetros positivos con hasta un decimal.`);
   for (const [label, value] of [['Color', d.color], ['Acabado', d.finish], ['Tipo de perfil', d.profileType]]) if (value && (!value.trim() || value.trim().length > 80)) errors.push(`${label}: máximo 80 caracteres.`);
   return errors;
 }
@@ -79,8 +96,8 @@ export function productBody(d: ProductDraft, canReadCost = false): Record<string
   const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice };
   if (canReadCost && d.costPrice) body.costPrice = d.costPrice;
   if (d.category === 'ALUMINUM') body.aluminumChargeMode = d.aluminumChargeMode;
-  if (d.thicknessMm) body.thicknessMm = d.thicknessMm;
-  for (const key of ['widthMm', 'heightMm', 'lengthMm'] as const) if (d[key]) body[key] = Number(d[key]);
+  if (d.thicknessMm) body.thicknessMm = cmToMm(d.thicknessMm, true)!;
+  for (const key of ['widthMm', 'heightMm', 'lengthMm'] as const) if (d[key]) body[key] = Number(cmToMm(d[key]));
   for (const key of ['color', 'finish', 'profileType'] as const) if (d[key]) body[key] = d[key].trim();
   return body;
 }

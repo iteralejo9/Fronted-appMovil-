@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, productBody, canManageProducts, createProduct, type Product } from '../src/inventory.ts';
+import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, productBody, canManageProducts, createProduct, cmToMm, formatInventoryCm, productColors, type Product } from '../src/inventory.ts';
 import { ApiError, NetworkError, SessionEnded } from '../src/session.ts';
 
 // In-memory test fixtures only; no records are written to any database.
@@ -10,8 +10,8 @@ test('aluminio requiere largo y unidad compatible con la forma de cobro', () => 
   const draft = { ...emptyDraft(), code: 'AL', name: 'Perfil', category: 'ALUMINUM', unit: 'METER', salePrice: '10' };
   assert.equal(draft.aluminumChargeMode, 'POR_METRO');
   assert.ok(validateDraft(draft).length);
-  for (const lengthMm of ['0', '1.5', '2147483648']) assert.ok(validateDraft({ ...draft, lengthMm }).length);
-  const valid = { ...draft, lengthMm: '6000' };
+  for (const lengthMm of ['0', '1.55', '2147483648']) assert.ok(validateDraft({ ...draft, lengthMm }).length);
+  const valid = { ...draft, lengthMm: '600' };
   assert.deepEqual(validateDraft(valid), []);
   assert.equal(productBody(valid).aluminumChargeMode, 'POR_METRO');
   assert.equal(productBody(valid).lengthMm, 6000);
@@ -27,7 +27,7 @@ test('aluminio requiere largo y unidad compatible con la forma de cobro', () => 
   }
 });
 test('crear: cuerpo estricto, números dimensionales y sin campos opcionales vacíos', async () => {
-  const draft = { ...emptyDraft(), code: ' vid-1 ', name: ' Vidrio ', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', widthMm: '100' };
+  const draft = { ...emptyDraft(), code: ' vid-1 ', name: ' Vidrio ', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', widthMm: '10' };
   assert.deepEqual(productBody(draft), { code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.25', widthMm: 100 });
   let calls = 0;
   assert.equal(await createProduct(async (path, init) => { calls++; assert.equal(path, '/companies/a/products'); assert.equal(init.method, 'POST'); assert.deepEqual(JSON.parse(String(init.body)), productBody(draft)); return product; }, 'a', draft, () => true), 'created');
@@ -102,9 +102,22 @@ test('errores distinguen permiso, disponibilidad, sesión y red', () => {
   assert.equal(classifyInventoryError(new ApiError(500, '')), 'error');
 });
 test('validador de vista previa refleja límites y formatos del contrato', () => {
-  const valid = { ...emptyDraft(), code: ' a-1 ', name: 'Producto', category: 'GLASS', unit: 'UNIT', salePrice: '0.1234', thicknessMm: '0.001', widthMm: '2147483647' };
+  const valid = { ...emptyDraft(), code: ' a-1 ', name: 'Producto', category: 'GLASS', unit: 'UNIT', salePrice: '0.1234', thicknessMm: '0.1', widthMm: '214748364.7' };
   assert.deepEqual(validateDraft(valid), []);
-  for (const patch of [{ code: 'a b' }, { name: ' ' }, { category: 'OTHER_TENANT' }, { unit: 'x' }, { salePrice: ' ' }, { salePrice: '1e2' }, { salePrice: '1.12345' }, { thicknessMm: '0.000' }, { widthMm: '2147483648' }, { heightMm: '1.5' }, { color: ' '.repeat(3) }]) assert.ok(validateDraft({ ...valid, ...patch }).length > 0);
+  for (const patch of [{ code: 'a b' }, { name: ' ' }, { category: 'OTHER_TENANT' }, { unit: 'x' }, { salePrice: ' ' }, { salePrice: '1e2' }, { salePrice: '1.12345' }, { thicknessMm: '0.000' }, { widthMm: '214748364.8' }, { heightMm: '1.55' }, { color: ' '.repeat(3) }]) assert.ok(validateDraft({ ...valid, ...patch }).length > 0);
+});
+
+test('centímetros y grosor conservan precisión del contrato', () => {
+  assert.equal(cmToMm('120,5'), '1205'); assert.equal(cmToMm('120.5'), '1205');
+  for (const value of ['', '0', '1,23', '-1', '1e3', '214748364,8']) assert.equal(cmToMm(value), null);
+  assert.equal(cmToMm('0,0001', true), null);
+  assert.equal(cmToMm('0,00001', true), null);
+  assert.equal(formatInventoryCm('3.125'), '0,3125 cm');
+  assert.equal(formatInventoryCm(1205), '120,5 cm');
+  assert.ok(productColors.GLASS.includes('Esmerilado/Satinado'));
+  assert.ok(productColors.ALUMINUM.includes('Madera claro'));
+  const draft = { ...emptyDraft(), code: 'V', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1', widthMm: '120,5', thicknessMm: '0,3', color: 'Otro color' };
+  assert.equal(productBody(draft).widthMm, 1205); assert.equal(productBody(draft).thicknessMm, '3.000'); assert.equal(productBody(draft).color, 'Otro color');
 });
 
 test('TOOL y costo opcional: payload nunca envía moneda ni costo sin permiso', async () => {
