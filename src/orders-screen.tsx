@@ -1,4 +1,4 @@
-﻿import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Text, TextInput, View} from 'react-native';
 import {router, useFocusEffect} from 'expo-router';
 import {ActionButton, Card, Screen, typography} from './components';

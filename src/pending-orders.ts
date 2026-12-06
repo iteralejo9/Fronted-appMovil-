@@ -1,4 +1,4 @@
-﻿import {ApiError} from './session.ts';
+import {ApiError} from './session.ts';
 export type Pending = {version:1; company:string; membership:string; path:string; body:Record<string, unknown>; attempted:boolean};
 type Store = {get(key:string):Promise<string|null>;set(key:string,value:string):Promise<void>;clear(key:string):Promise<void>};
 type Request = (path:string, init?:RequestInit)=>Promise<unknown>;

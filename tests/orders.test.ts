@@ -1,4 +1,4 @@
-﻿import {test} from 'node:test';
+import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {listWorkOrders,listOrders,updateWorkOrder,stopPolling} from '../src/orders.ts';
 import {ApiError,SessionEnded,NetworkError} from '../src/session.ts';
