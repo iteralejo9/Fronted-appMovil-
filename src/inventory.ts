@@ -22,12 +22,12 @@ export function formatInventoryCm(mm: number | string): string {
 }
 export type Category = keyof typeof categories;
 export type Unit = keyof typeof units;
-export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; costPrice?: string | null; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; createdAt: string; updatedAt: string };
+export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; costPrice?: string | null; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; aluminumChargeMode?: 'POR_METRO' | 'BARRA_COMPLETA' | null; createdAt: string; updatedAt: string };
 export type InventoryError = 'offline' | 'expired' | 'denied' | 'unavailable' | 'error';
 type Request = (path: string) => Promise<unknown>;
 type Result<T> = { kind: 'ready'; value: T } | { kind: 'denied' } | { kind: 'stale' };
 
-function productValid(value: unknown, companyId: string): value is Product {
+export function productValid(value: unknown, companyId: string): value is Product {
   if (!value || typeof value !== 'object') return false;
   const p = value as Record<string, unknown>;
   const nullableString = (v: unknown) => v === null || typeof v === 'string';
