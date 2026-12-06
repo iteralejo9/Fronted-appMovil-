@@ -1,4 +1,4 @@
-﻿import {test} from 'node:test';
+import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {PendingOperations} from '../src/pending-orders.ts';
 import {ApiError,NetworkError} from '../src/session.ts';

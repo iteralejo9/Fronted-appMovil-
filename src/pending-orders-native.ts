@@ -1,4 +1,4 @@
-﻿import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {session} from './api';
 import {PendingOperations} from './pending-orders';

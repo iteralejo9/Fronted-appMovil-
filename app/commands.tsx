@@ -1,2 +1,2 @@
-﻿import { Commands } from '../src/orders-screen';
+import { Commands } from '../src/orders-screen';
 export default Commands;

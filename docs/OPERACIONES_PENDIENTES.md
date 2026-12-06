@@ -1,4 +1,4 @@
-﻿# Operaciones de pedidos pendientes
+# Operaciones de pedidos pendientes
 
 Los pedidos y pagos pendientes se guardan con UUID y cuerpo en Expo SecureStore, aislados por empresa y membresía y protegidos con `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. El envío se bloquea si no se puede guardar y verificar la lectura. No se reintentan automáticamente; tras un 401 se ofrece recuperar la sesión y después el usuario decide reintentar con el mismo cuerpo. El servidor sigue autorizando cada petición.
 

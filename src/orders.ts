@@ -1,4 +1,4 @@
-﻿import { ApiError, SessionEnded } from './session.ts';
+import { ApiError, SessionEnded } from './session.ts';
 export type Area = 'VIDRIO' | 'ALUMINIO' | 'MOSTRADOR';
 export type Status = 'PENDIENTE' | 'EN_PROCESO' | 'LISTO';
 export type Aluminum = {chargeMode:'BARRA_COMPLETA'|'POR_METRO';barLengthMm:number;kerfMm:number;cutsMm:number[];barsNeeded:number;cutTotalMm:number;offcutOwner:'CLIENTE'|'NEGOCIO';bars:{cutsMm:number[];usedMm:number;offcutMm:number}[]};

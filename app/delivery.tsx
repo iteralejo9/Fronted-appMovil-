@@ -1,2 +1,2 @@
-﻿import { Delivery } from '../src/orders-screen';
+import { Delivery } from '../src/orders-screen';
 export default Delivery;
