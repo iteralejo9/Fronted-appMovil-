@@ -6,3 +6,22 @@ export const colors = {
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { small: 10, card: 16 } as const;
+
+export const areaColors = {
+  VIDRIO: { fg: '#1E56A0', bg: '#E7EFFA', label: 'Vidrio', icon: 'window-closed-variant' },
+  ALUMINIO: { fg: '#4A5565', bg: '#EDF0F3', label: 'Aluminio', icon: 'ruler' },
+  MOSTRADOR: { fg: '#9C4221', bg: '#FCEDE6', label: 'Mostrador', icon: 'storefront-outline' },
+} as const;
+
+export const operationalStatus = {
+  PENDIENTE: { fg: '#805400', bg: '#FFF5DC', label: 'Pendiente', icon: 'clock-outline' },
+  EN_PROCESO: { fg: '#5B3BA6', bg: '#EFEAFB', label: 'En proceso', icon: 'progress-wrench' },
+  LISTO: { fg: '#1B6B3A', bg: '#E3F4E8', label: 'Listo', icon: 'check-circle-outline' },
+  ENTREGADO: { fg: '#102C57', bg: '#E6ECF5', label: 'Entregado', icon: 'truck-check-outline' },
+} as const;
+
+export const financialStatus = {
+  PENDIENTE: { fg: '#805400', bg: '#FFF5DC', label: 'Sin pagar', icon: 'clock-outline' },
+  PARCIAL: { fg: '#9D174D', bg: '#FCE7F0', label: 'Abono parcial', icon: 'cash-minus' },
+  PAGADO: { fg: '#FFFFFF', bg: '#1B6B3A', label: 'Pagado', icon: 'cash-check' },
+} as const;

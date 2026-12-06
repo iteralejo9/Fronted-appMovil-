@@ -31,16 +31,15 @@ export function Dashboard() {
     <Text style={typography.eyebrow}>VIDRIALUMCONTROL · ESPACIO DE TRABAJO</Text>
     {current && <><Text accessibilityRole="header" style={typography.title}>{current.name}</Text><Text style={typography.muted}>Tu empresa seleccionada</Text></>}
     {!!error ? <Card><Text accessibilityRole="alert" style={typography.error}>{error}</Text><ActionButton title="Reintentar verificación" onPress={() => A(attempt + 1)}/></Card> : !current ? <Card><ActivityIndicator color={colors.tealButton} accessibilityLabel="Verificando acceso"/><Text style={typography.body}>Verificando acceso…</Text></Card> : <>
-      <Card style={{ backgroundColor: colors.navy, borderColor: colors.navy }}>
-        <Text style={{ color: '#B8E8E6', fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>TU ESPACIO DE TRABAJO</Text>
-        <Text accessibilityRole="header" style={{ color: colors.surface, fontSize: 22, lineHeight: 29, fontWeight: '700' }}>Una vista clara de tu empresa</Text>
-        <Text style={{ color: '#E4F3F3', fontSize: 16, lineHeight: 24 }}>Consulta las áreas disponibles según tus permisos.</Text>
+      <Card style={{ backgroundColor: colors.tealLight }}>
+        <Text style={typography.eyebrow}>TU ESPACIO DE TRABAJO</Text>
+        <Text accessibilityRole="header" style={typography.section}>Todo tu trabajo en un lugar</Text>
+        <Text style={typography.body}>Elige una sección para continuar.</Text>
       </Card>
       <Text accessibilityRole="header" style={typography.section}>Tu trabajo</Text>
-      <Card><Text style={typography.section}>Áreas</Text><Text style={typography.body}>Consulta las áreas configuradas para tu empresa.</Text><ActionButton title="Ver áreas" onPress={() => router.push('/areas')}/></Card>
-      <Card><Text style={typography.section}>Equipo</Text><Text style={typography.body}>Consulta los miembros de tu empresa según tus permisos.</Text><ActionButton title="Ver equipo" onPress={() => router.push('/team')}/></Card>
-      <Card><Text style={typography.section}>Inventario</Text><Text style={typography.body}>Consulta el catálogo de productos según tus permisos.</Text><ActionButton title="Ver inventario" onPress={() => router.push('/inventory')}/></Card>
-      <Card><Text style={typography.section}>Pedidos</Text><Text style={typography.body}>Consulta pedidos y comandas disponibles para tu cuenta.</Text><ActionButton title="Nuevo pedido" onPress={() => router.push('/new-order')}/><ActionButton title="Mis comandas" onPress={() => router.push('/commands')}/><ActionButton title="Entrega y cobro" onPress={() => router.push('/delivery')}/></Card>
+      <Card><Text style={typography.section}>Pedidos</Text><ActionButton title="Nuevo pedido" onPress={() => router.push('/new-order')}/><ActionButton title="Mis comandas" secondary onPress={() => router.push('/commands')}/><ActionButton title="Entrega y cobro" secondary onPress={() => router.push('/delivery')}/></Card>
+      <Card><Text style={typography.section}>Inventario</Text><Text style={typography.body}>Consulta el catálogo de productos.</Text><ActionButton title="Ver inventario" secondary onPress={() => router.push('/inventory')}/></Card>
+      <Card><Text style={typography.section}>Tu empresa</Text><ActionButton title="Ver áreas" secondary onPress={() => router.push('/areas')}/><ActionButton title="Ver equipo" secondary onPress={() => router.push('/team')}/></Card>
     </>}
     <ActionButton title="Cambiar empresa" secondary onPress={() => { s.setCompany(null); router.replace('/companies'); }}/>
     <ActionButton title="Cerrar sesión" secondary onPress={() => void s.logout().then(() => router.replace('/'))}/>

@@ -4,8 +4,8 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { session } from './api';
 import { ActionButton, Card, Screen, typography } from './components';
 import { useSession } from './context';
-import { colors } from './design';
-import { categories, units, aluminumChargeModes, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
+import { colors, radius, space } from './design';
+import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 
 const messages: Record<InventoryError, string> = {
@@ -15,7 +15,8 @@ const messages: Record<InventoryError, string> = {
   unavailable: 'El catálogo, la empresa o el producto solicitado no están disponibles.',
   error: 'No se pudo consultar el catálogo. Inténtalo de nuevo.',
 };
-const inputStyle = { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 9, padding: 12, minHeight: 48, color: colors.navy, fontSize: 16 } as const;
+const inputStyle = { ...typography.body, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.small, padding: space.md, minHeight: 48, color: colors.navy } as const;
+const money = (value: string, currency: string) => new Intl.NumberFormat('es-EC', { style: 'currency', currency }).format(Number(value));
 type State<T> = { companyId: string; id?: string; kind: 'loading' | 'ready' | InventoryError; value?: T };
 
 function useInventory<T>(id?: string) {
@@ -48,13 +49,13 @@ function Status({ kind, retry }: { kind: 'loading' | InventoryError; retry: () =
 }
 function ProductFields({ product: p }: { product: Product }) {
   return <><Text style={typography.body}>Código: {p.code}</Text><Text style={typography.body}>Categoría: {categories[p.category]} · Unidad: {units[p.unit]}</Text>
-    <Text style={typography.body}>Precio: {p.currency} {p.salePrice}</Text>
-    {p.costPrice != null && <Text style={typography.body}>Costo: {p.currency} {p.costPrice}</Text>}
+    <Text style={typography.body}>Precio: {money(p.salePrice, p.currency)}</Text>
+    {p.costPrice != null && <Text style={typography.body}>Costo: {money(p.costPrice, p.currency)}</Text>}
     <Text style={typography.muted}>Estado: {p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}</Text>
-    {p.thicknessMm !== null && <Text style={typography.muted}>Grosor: {p.thicknessMm} mm</Text>}
-    {p.widthMm !== null && <Text style={typography.muted}>Ancho: {p.widthMm} mm</Text>}
-    {p.heightMm !== null && <Text style={typography.muted}>Alto: {p.heightMm} mm</Text>}
-    {p.lengthMm !== null && <Text style={typography.muted}>Largo: {p.lengthMm} mm</Text>}
+    {p.thicknessMm !== null && <Text style={typography.body}>Grosor: {formatInventoryCm(p.thicknessMm)}</Text>}
+    {p.widthMm !== null && <Text style={typography.body}>Ancho: {formatInventoryCm(p.widthMm)}</Text>}
+    {p.heightMm !== null && <Text style={typography.body}>Alto: {formatInventoryCm(p.heightMm)}</Text>}
+    {p.lengthMm !== null && <Text style={typography.body}>Largo: {formatInventoryCm(p.lengthMm)}</Text>}
     {p.color !== null && <Text style={typography.muted}>Color: {p.color}</Text>}
     {p.finish !== null && <Text style={typography.muted}>Acabado: {p.finish}</Text>}
     {p.profileType !== null && <Text style={typography.muted}>Perfil: {p.profileType}</Text>}</>;
@@ -99,11 +100,12 @@ export function ProductDetailScreen() {
 
 const fields: { key: keyof ProductDraft; label: string }[] = [
   { key: 'code', label: 'Código' }, { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: 'Precio de venta (decimal)' },
-  { key: 'thicknessMm', label: 'Grosor opcional (mm)' }, { key: 'widthMm', label: 'Ancho opcional (mm)' }, { key: 'heightMm', label: 'Alto opcional (mm)' },
-  { key: 'color', label: 'Color opcional' }, { key: 'finish', label: 'Acabado opcional' }, { key: 'profileType', label: 'Tipo de perfil opcional' },
+  { key: 'thicknessMm', label: 'Grosor opcional (cm)' }, { key: 'widthMm', label: 'Ancho opcional (cm)' }, { key: 'heightMm', label: 'Alto opcional (cm)' },
+  { key: 'finish', label: 'Acabado opcional' }, { key: 'profileType', label: 'Tipo de perfil opcional' },
 ];
 function DraftForm({ companyId, authenticated }: { companyId: string; authenticated: boolean }) {
   const [draft, setDraft] = useState<ProductDraft>(emptyDraft);
+  const [otherColor, setOtherColor] = useState(false);
   const [checked, setChecked] = useState(false);
   const [access, setAccess] = useState<'loading' | 'allowed' | 'denied' | 'error'>('loading');
   const [canReadCost, setCanReadCost] = useState(false);
@@ -147,14 +149,15 @@ function DraftForm({ companyId, authenticated }: { companyId: string; authentica
     } finally { sending.current = false; if (current()) setBusy(false); }
   };
   return <><Card>{access === 'loading' ? <Text style={typography.body}>Comprobando permisos…</Text> : access !== 'allowed' ? <Text accessibilityRole="alert" style={typography.error}>{access === 'denied' ? 'No tienes permiso para crear productos.' : 'No se pudieron comprobar los permisos. Vuelve al catálogo e inténtalo de nuevo.'}</Text> : <>
-    {fields.map(({ key, label }) => <View key={key} style={{ gap: 6 }}><Text style={typography.body}>{label}</Text><TextInput accessibilityLabel={label} editable={!busy && !locked} value={draft[key]} onChangeText={value => setDraft(d => ({ ...d, [key]: value }))} style={inputStyle}/></View>)}
-    <View style={{ gap: 6 }}><Text style={typography.body}>{draft.category === 'ALUMINUM' ? 'Largo de la barra obligatorio (mm)' : 'Largo opcional (mm)'}</Text><TextInput accessibilityLabel={draft.category === 'ALUMINUM' ? 'Largo de la barra obligatorio en milímetros' : 'Largo opcional en milímetros'} keyboardType="number-pad" editable={!busy && !locked} value={draft.lengthMm} onChangeText={value => setDraft(d => ({ ...d, lengthMm: value }))} style={inputStyle}/></View>
+    {fields.map(({ key, label }) => <View key={key} style={{ gap: 6 }}><Text style={typography.body}>{label}</Text><TextInput accessibilityLabel={label} keyboardType={['thicknessMm', 'widthMm', 'heightMm'].includes(key) ? 'decimal-pad' : 'default'} editable={!busy && !locked} value={draft[key]} onChangeText={value => setDraft(d => ({ ...d, [key]: value }))} style={inputStyle}/></View>)}
+    <View style={{ gap: 6 }}><Text style={typography.body}>{draft.category === 'ALUMINUM' ? 'Largo de la barra obligatorio (cm)' : 'Largo opcional (cm)'}</Text><TextInput accessibilityLabel={draft.category === 'ALUMINUM' ? 'Largo de la barra obligatorio en centímetros' : 'Largo opcional en centímetros'} keyboardType="decimal-pad" editable={!busy && !locked} value={draft.lengthMm} onChangeText={value => setDraft(d => ({ ...d, lengthMm: value }))} style={inputStyle}/></View>
     {canReadCost && <View style={{ gap: 6 }}><Text style={typography.body}>Costo opcional (decimal)</Text><TextInput accessibilityLabel="Costo opcional (decimal)" editable={!busy && !locked} value={draft.costPrice} onChangeText={value => setDraft(d => ({ ...d, costPrice: value }))} style={inputStyle}/></View>}
-    <Text style={typography.section}>Categoría</Text>{(Object.keys(categories) as Category[]).map(key => <ActionButton key={key} title={`${draft.category === key ? '✓ ' : ''}${categories[key]}`} disabled={busy || locked} secondary={draft.category !== key} onPress={() => setDraft(d => ({ ...d, category: key }))}/>)}
+    <Text style={typography.section}>Categoría</Text>{(Object.keys(categories) as Category[]).map(key => <ActionButton key={key} title={`${draft.category === key ? '✓ ' : ''}${categories[key]}`} disabled={busy || locked} secondary={draft.category !== key} onPress={() => { setOtherColor(false); setDraft(d => ({ ...d, category: key, color: d.category === key ? d.color : '' })); }}/>) }
+    {(draft.category === 'ALUMINUM' || draft.category === 'GLASS') ? <><Text style={typography.section}>Color opcional</Text>{productColors[draft.category].map(color => <ActionButton key={color} title={`${!otherColor && draft.color === color ? '✓ ' : ''}${color}`} secondary disabled={busy || locked} onPress={() => { setOtherColor(false); setDraft(d => ({ ...d, color })); }}/>) }<ActionButton title={`${otherColor ? '✓ ' : ''}Otro`} secondary disabled={busy || locked} onPress={() => { setOtherColor(true); setDraft(d => ({ ...d, color: '' })); }}/>{otherColor && <><Text style={typography.body}>Otro color</Text><TextInput accessibilityLabel="Otro color" editable={!busy && !locked} value={draft.color} onChangeText={color => setDraft(d => ({ ...d, color }))} style={inputStyle}/></>}</> : <><Text style={typography.body}>Color opcional</Text><TextInput accessibilityLabel="Color opcional" editable={!busy && !locked} value={draft.color} onChangeText={color => setDraft(d => ({ ...d, color }))} style={inputStyle}/></>}
     {draft.category === 'ALUMINUM' && <><Text style={typography.section}>Forma de cobro del aluminio</Text>{(Object.keys(aluminumChargeModes) as (keyof typeof aluminumChargeModes)[]).map(key => <ActionButton key={key} title={`${draft.aluminumChargeMode === key ? '✓ Seleccionado: ' : ''}${aluminumChargeModes[key]}`} disabled={busy || locked} secondary={draft.aluminumChargeMode !== key} onPress={() => setDraft(d => ({ ...d, aluminumChargeMode: key }))}/>)}</>}
     <Text style={typography.section}>Unidad</Text>{(Object.keys(units) as (keyof typeof units)[]).map(key => <ActionButton key={key} title={`${draft.unit === key ? '✓ ' : ''}${units[key]}`} disabled={busy || locked} secondary={draft.unit !== key} onPress={() => setDraft(d => ({ ...d, unit: key }))}/>)}
     <ActionButton title="Comprobar campos" secondary onPress={() => setChecked(true)}/>
-    {checked && (errors.length ? errors.map(e => <Text key={e} accessibilityRole="alert" style={typography.error}>{e}</Text>) : <Text style={typography.body}>Campos válidos para el contrato actual.</Text>)}
+    {checked && (errors.length ? errors.map(e => <Text key={e} accessibilityRole="alert" accessibilityLiveRegion="polite" style={typography.error}>{e}</Text>) : <Text style={typography.body}>Campos válidos.</Text>)}
     <ActionButton title={busy ? 'Guardando…' : 'Guardar producto'} disabled={busy || locked} onPress={() => void submit()}/>
     {message !== '' && <Text accessibilityRole="alert" style={typography.body}>{message}</Text>}
   </>}</Card><ActionButton title="Volver a inventario" secondary onPress={() => router.replace('/inventory')}/></>;
