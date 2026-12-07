@@ -56,7 +56,10 @@ export function Welcome() {
 function Illustration() {
   return <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ height: 190, alignItems: 'center', justifyContent: 'flex-end' }}>
     <View style={{ width: 260, height: 190 }}>
-      <Animated.View entering={enter(60)} style={{ position: 'absolute', left: space.lg, top: space.lg, width: 118, height: 148, borderRadius: radius.small, backgroundColor: brand.glass, borderWidth: 1, borderColor: brand.glassEdge, transform: [{ rotate: '-6deg' }] }}/>
+      {/* La animación de entrada va en un contenedor sin transform; el giro, en la vista interior (evita el aviso de Reanimated). */}
+      <Animated.View entering={enter(60)} style={{ position: 'absolute', left: space.lg, top: space.lg, width: 118, height: 148 }}>
+        <View style={{ flex: 1, borderRadius: radius.small, backgroundColor: brand.glass, borderWidth: 1, borderColor: brand.glassEdge, transform: [{ rotate: '-6deg' }] }}/>
+      </Animated.View>
       <Animated.View entering={enter(140)} style={{ position: 'absolute', right: space.lg, top: space.xs, width: 128, height: 160, borderRadius: radius.small, backgroundColor: brand.glassStrong, borderWidth: 1.5, borderColor: brand.glassEdge, overflow: 'hidden' }}>
         {/* Brillos del vidrio */}
         <View style={{ position: 'absolute', left: space.xl, top: -space.xl, width: space.sm + space.xs, height: 220, backgroundColor: brand.glassStrong, transform: [{ rotate: '28deg' }] }}/>

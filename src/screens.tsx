@@ -10,7 +10,7 @@ import { touchFeedback } from './feedback';
 import { accessFailure, accessFailureMessage, dashboardSections, parseAccess, type Access, type AccessFailure } from './access';
 import { currentContextRevision } from './context';
 import { parseProfile, roleLabel, type Profile } from './profile';
-import { usePendingWorkOrders } from './work-order-alerts-native';
+import { sendTestAlert, usePendingWorkOrders } from './work-order-alerts-native';
 import { badgeText } from './work-order-alerts';
 const styles=StyleSheet.create({page:{flexGrow:1,padding:24,backgroundColor:colors.background,gap:16},brand:{color:colors.tealButton,fontSize:16,fontWeight:'700'},title:{color:colors.navy,fontSize:29,fontWeight:'700'},text:{color:colors.text,fontSize:16,lineHeight:24},card:{backgroundColor:colors.surface,padding:20,borderRadius:14,gap:12,borderWidth:1,borderColor:colors.border},button:{backgroundColor:colors.tealButton,padding:15,borderRadius:10,minHeight:48,alignItems:'center',justifyContent:'center'},secondary:{backgroundColor:colors.navy},buttonText:{color:'white',fontSize:16,fontWeight:'700'},input:{borderWidth:1,borderColor:'#627d89',backgroundColor:'white',borderRadius:9,padding:12,fontSize:16,minHeight:48,color:colors.navy},error:{color:colors.error,fontSize:16,lineHeight:23},label:{color:colors.navy,fontSize:16,fontWeight:'600'}});
 function Button({title,onPress,secondary,disabled}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}) {return <ActionButton title={title} onPress={onPress} secondary={secondary} disabled={disabled}/>}
@@ -39,10 +39,11 @@ export function Dashboard() {
     session.request('/companies/' + encodeURIComponent(id) + '/me/access').then(result => { const verified = parseAccess(result, id); if (active && revision === currentContextRevision()) V(verified); }).catch(e => { if (active && revision === currentContextRevision()) X(accessFailure(e)); });
     return () => { active = false; };
   }, [s.ready, s.authenticated, s.company?.id, attempt]));
+  // Todos los hooks antes de cualquier return: el orden no puede depender de la sesión, la empresa ni el rol.
+  const pendingWork = usePendingWorkOrders(s.authenticated ? s.company?.id : undefined);
   if (!s.authenticated || !s.company) return null;
   const current = access?.companyId === s.company.id ? access : null;
   const sections = current ? dashboardSections(current) : [];
-  const pendingWork = usePendingWorkOrders(s.company?.id);
   return <Screen>
     <Text style={typography.eyebrow}>VIDRIALUMCONTROL · ESPACIO DE TRABAJO</Text>
     {current && <><Text accessibilityRole="header" style={typography.title}>{s.company.name}</Text><Text style={typography.muted}>Tu empresa seleccionada</Text></>}
@@ -57,6 +58,8 @@ export function Dashboard() {
         ? <Card><Text style={typography.body}>Todavía no tienes un rol en esta empresa.</Text><Text style={typography.muted}>Pide al dueño que te asigne uno.</Text><ActionButton title="Actualizar" secondary onPress={() => A(attempt + 1)}/></Card>
         : <View style={{flexDirection:'row',flexWrap:'wrap',gap:space.md}}>{sections.flatMap(section => section.actions).map(action => <Pressable key={action.route} accessibilityRole="button" accessibilityLabel={action.route==='/commands'&&pendingWork ? `${action.title}, ${pendingWork} ${pendingWork===1?'comanda por hacer':'comandas por hacer'}` : action.title} onPress={() => { touchFeedback(); router.push(action.route); }} style={({pressed}) => ({flexGrow:1,flexBasis:'44%',opacity:pressed?0.8:1,transform:[{scale:pressed?0.97:1}]})}><Card style={{backgroundColor:colors.tealLight,alignItems:'flex-start'}}><MaterialCommunityIcons name={action.route==='/new-order'?'cart-plus':action.route==='/commands'?'clipboard-list-outline':action.route==='/delivery'?'truck-delivery-outline':action.route==='/inventory'?'package-variant-closed':action.route==='/team'?'account-group-outline':'warehouse'} color={colors.tealButton} size={32}/><Text style={typography.section}>{action.title}</Text>{action.route==='/commands'&&!!pendingWork&&<View importantForAccessibility="no-hide-descendants" style={{position:'absolute',top:space.md,right:space.md,minWidth:space.xl+space.xs,height:space.xl+space.xs,paddingHorizontal:space.sm,borderRadius:radius.circle,backgroundColor:colors.error,alignItems:'center',justifyContent:'center'}}><Text style={{...typography.label,color:colors.surface}}>{badgeText(pendingWork)}</Text></View>}</Card></Pressable>)}</View>}
     </>}
+    {/* TEMPORAL [avisos]: sólo Bodega (el vigilante tiene áreas). Quitar tras la prueba en teléfono. */}
+    {current && pendingWork !== null && <ActionButton title="Probar aviso" secondary onPress={() => void sendTestAlert()}/>}
     <ActionButton title="Cambiar empresa" secondary onPress={() => { s.setCompany(null); router.replace('/companies'); }}/>
     <ActionButton title="Cerrar sesión" secondary onPress={() => void s.logout().then(() => router.replace('/'))}/>
   </Screen>;
