@@ -70,6 +70,21 @@ export const clearInventoryFilters = () => ({ query: '', category: 'ALL' as cons
 
 export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; costPrice: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; aluminumChargeMode: string; color: string; finish: string; profileType: string };
 export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', costPrice: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', aluminumChargeMode: 'POR_METRO', color: '', finish: '', profileType: '' });
+export function positivePrice(value: string): boolean {
+  const text = value.trim().replace(',', '.');
+  return /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/.test(text) && /[1-9]/.test(text);
+}
+export function draftFieldError(d: ProductDraft, key: keyof ProductDraft, canReadCost = false): string {
+  const v = d[key];
+  if (key === 'code') return /^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(v.trim().toUpperCase()) ? '' : 'Indica un código válido.';
+  if (key === 'name') return v.trim() && v.trim().length <= 160 ? '' : 'Indica un nombre de hasta 160 caracteres.';
+  if (key === 'salePrice') return positivePrice(v) ? '' : 'Indica un precio mayor que cero, con hasta cuatro decimales.';
+  if (key === 'costPrice') return !canReadCost || !v.trim() || positivePrice(v) ? '' : 'Indica un costo mayor que cero, con hasta cuatro decimales.';
+  if (key === 'lengthMm' && d.category === 'ALUMINUM' && !v.trim()) return 'Indica el largo de la barra.';
+  if (['thicknessMm','widthMm','heightMm','lengthMm'].includes(key)) return !v || cmToMm(v, key === 'thicknessMm') ? '' : 'Indica centímetros positivos con hasta un decimal.';
+  if (['color','finish','profileType'].includes(key)) return !v || (v.trim() && v.trim().length <= 80) ? '' : 'Indica hasta 80 caracteres.';
+  return '';
+}
 /** Local validation supplements, but never replaces, server validation. */
 export function validateDraft(d: ProductDraft, canReadCost = false): string[] {
   const errors: string[] = [];
@@ -83,8 +98,8 @@ export function validateDraft(d: ProductDraft, canReadCost = false): string[] {
     else if (d.aluminumChargeMode === 'POR_METRO' && d.unit !== 'METER') errors.push('El cobro por metro requiere la unidad Metro.');
     else if (d.aluminumChargeMode === 'BARRA_COMPLETA' && d.unit !== 'UNIT' && d.unit !== 'METER') errors.push('Barra completa requiere la unidad Unidad o Metro.');
   }
-  if (!/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/.test(d.salePrice)) errors.push('Precio inválido: hasta 14 enteros y 4 decimales.');
-  if (canReadCost && d.costPrice && !/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/.test(d.costPrice)) errors.push('Costo inválido: hasta 14 enteros y 4 decimales.');
+  if (!positivePrice(d.salePrice)) errors.push('Precio inválido: debe ser mayor que cero, con hasta 4 decimales.');
+  if (canReadCost && d.costPrice.trim() && !positivePrice(d.costPrice)) errors.push('Costo inválido: debe ser mayor que cero, con hasta 4 decimales.');
   if (d.thicknessMm && !cmToMm(d.thicknessMm, true)) errors.push('Grosor: usa centímetros positivos con hasta un decimal.');
   for (const [label, value] of [['Ancho', d.widthMm], ['Alto', d.heightMm], ['Largo', d.lengthMm]]) if (value && !cmToMm(value)) errors.push(`${label}: usa centímetros positivos con hasta un decimal.`);
   for (const [label, value] of [['Color', d.color], ['Acabado', d.finish], ['Tipo de perfil', d.profileType]]) if (value && (!value.trim() || value.trim().length > 80)) errors.push(`${label}: máximo 80 caracteres.`);
@@ -93,8 +108,8 @@ export function validateDraft(d: ProductDraft, canReadCost = false): string[] {
 
 export function productBody(d: ProductDraft, canReadCost = false): Record<string, string | number> {
   if (validateDraft(d, canReadCost).length) throw new Error('Campos inválidos');
-  const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice };
-  if (canReadCost && d.costPrice) body.costPrice = d.costPrice;
+  const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice.trim().replace(',', '.') };
+  if (canReadCost && d.costPrice.trim()) body.costPrice = d.costPrice.trim().replace(',', '.');
   if (d.category === 'ALUMINUM') body.aluminumChargeMode = d.aluminumChargeMode;
   if (d.thicknessMm) body.thicknessMm = cmToMm(d.thicknessMm, true)!;
   for (const key of ['widthMm', 'heightMm', 'lengthMm'] as const) if (d[key]) body[key] = Number(cmToMm(d[key]));

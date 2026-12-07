@@ -6,6 +6,17 @@ import { ApiError, NetworkError, SessionEnded } from '../src/session.ts';
 // In-memory test fixtures only; no records are written to any database.
 const product: Product = { id: 'p', companyId: 'a', code: 'VID-1', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1.2500', currency: 'USD', status: 'ACTIVE', thicknessMm: '3.000', widthMm: 100, heightMm: null, lengthMm: null, color: null, finish: null, profileType: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' };
 const access = { companyId: 'a', permissions: ['inventory.read'] };
+test('precios con coma o punto se envían como decimal de contrato', () => {
+  const d = { ...emptyDraft(), code: 'A', name: '1', category: 'GLASS', unit: 'UNIT', salePrice: '12,50', costPrice: '1,25', widthMm: '12,5' };
+  assert.deepEqual(validateDraft(d, true), []);
+  assert.equal(productBody(d, true).salePrice, '12.50'); assert.equal(productBody(d, true).costPrice, '1.25'); assert.equal(productBody(d, true).widthMm, 125);
+  assert.ok(validateDraft({ ...d, salePrice: '1,2.3' }).length);
+  for (const value of ['0', '0,0000', '-1', '1,2.3']) {
+    assert.ok(validateDraft({ ...d, salePrice: value }, true).length);
+    assert.ok(validateDraft({ ...d, costPrice: value }, true).length);
+  }
+  assert.deepEqual(validateDraft({ ...d, salePrice:'0,0001', costPrice:'0.0001' }, true), []);
+});
 test('aluminio requiere largo y unidad compatible con la forma de cobro', () => {
   const draft = { ...emptyDraft(), code: 'AL', name: 'Perfil', category: 'ALUMINUM', unit: 'METER', salePrice: '10' };
   assert.equal(draft.aluminumChargeMode, 'POR_METRO');
@@ -41,7 +52,7 @@ test('crear: permiso manage y respuestas tardías se descartan', async () => {
   await assert.rejects(canManageProducts(async () => ({ companyId: 'b', permissions: ['inventory.manage'] }), 'a', () => true));
   let resolve!: (value: unknown) => void; let current = true;
   const wait = new Promise<unknown>(r => { resolve = r; });
-  const draft = { ...emptyDraft(), code: 'A', name: 'A', category: 'GLASS', unit: 'UNIT', salePrice: '0' };
+  const draft = { ...emptyDraft(), code: 'A', name: 'A', category: 'GLASS', unit: 'UNIT', salePrice: '1' };
   const pending = createProduct(async () => wait, 'a', draft, () => current);
   current = false; resolve(product);
   assert.equal(await pending, 'stale');

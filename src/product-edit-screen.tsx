@@ -7,7 +7,7 @@ import { currentContextRevision } from './context';
 import { ActionButton, Card, typography } from './components';
 import { colors, radius, space } from './design';
 import { aluminumChargeModes, productColors, productValid, type Product } from './inventory';
-import { editBody, editDraft, submitEdit, type EditDraft } from './product-edit';
+import { editBody, editDraft, editFieldError, submitEdit, type EditDraft } from './product-edit';
 import { ApiError } from './session';
 import { errorFeedback, successFeedback } from './feedback';
 
@@ -34,6 +34,8 @@ export function ProductEdit({ product, onClose, onSaved }: { product: Product; o
     return () => { active.current = false; ++epoch.current; };
   }, [product.companyId, product.id]));
   const update = (key: keyof EditDraft, value: string) => setDraft(d => ({ ...d, [key]: value }));
+  let valid = true;
+  try { editBody(product, draft, !!permission?.cost); } catch { valid = false; }
   const submit = async () => {
     if (sending.current || !permission) return;
     let body: ReturnType<typeof editBody>;
@@ -80,12 +82,13 @@ export function ProductEdit({ product, onClose, onSaved }: { product: Product; o
   return <><Card><Text accessibilityRole="header" style={typography.section}>Editar producto</Text>
     {loading ? <Text style={typography.body}>Comprobando permisos…</Text> : !permission ? <Text accessibilityRole="alert" style={typography.error}>{message || 'No tienes permiso para editar productos.'}</Text> : <>
       <Text style={typography.muted}>Código, categoría y unidad no se pueden cambiar.</Text>
-      {fields.map(f => <View key={f.key} style={{ gap: space.sm }}><Text style={typography.body}>{f.label}</Text><TextInput accessibilityLabel={f.label} style={input} editable={!busy} keyboardType={f.numeric ? 'decimal-pad' : 'default'} value={draft[f.key]} onChangeText={v => update(f.key, v)}/></View>)}
+      {fields.map(f => <View key={f.key} style={{ gap: space.sm }}><Text style={typography.body}>{f.label}</Text><TextInput accessibilityLabel={f.label} style={input} editable={!busy} keyboardType={f.numeric ? 'decimal-pad' : 'default'} value={draft[f.key]} onChangeText={v => update(f.key, v)}/>{!!editFieldError(product,draft,f.key,!!permission?.cost)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={typography.error}>{editFieldError(product,draft,f.key,!!permission?.cost)}</Text>}</View>)}
       <Text style={typography.section}>Color</Text>
       {(product.category === 'GLASS' || product.category === 'ALUMINUM') ? <>{productColors[product.category].map(color => <ActionButton key={color} title={`${!other && draft.color === color ? '✓ ' : ''}${color}`} secondary disabled={busy} onPress={() => { setOther(false); update('color', color); }}/>) }<ActionButton title="Sin color" secondary disabled={busy} onPress={() => { setOther(false); update('color', ''); }}/><ActionButton title={`${other ? '✓ ' : ''}Otro`} secondary disabled={busy} onPress={() => { setOther(true); update('color', ''); }}/>{other && <TextInput accessibilityLabel="Otro color" style={input} editable={!busy} value={draft.color} onChangeText={v => update('color', v)}/>}</> : <TextInput accessibilityLabel="Color" style={input} editable={!busy} value={draft.color} onChangeText={v => update('color', v)}/>}
+      {!!editFieldError(product,draft,'color',!!permission?.cost)&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={typography.error}>{editFieldError(product,draft,'color',!!permission?.cost)}</Text>}
       <Text style={typography.section}>Estado</Text>{(['ACTIVE', 'INACTIVE'] as const).map(v => <ActionButton key={v} title={`${draft.status === v ? '✓ ' : ''}${v === 'ACTIVE' ? 'Activo' : 'Inactivo'}`} secondary disabled={busy} onPress={() => update('status', v)}/>)}
       {product.category === 'ALUMINUM' && <><Text style={typography.section}>Forma de cobro</Text>{(Object.keys(aluminumChargeModes) as (keyof typeof aluminumChargeModes)[]).map(v => <ActionButton key={v} title={`${draft.aluminumChargeMode === v ? '✓ ' : ''}${aluminumChargeModes[v]}`} secondary disabled={busy} onPress={() => update('aluminumChargeMode', v)}/>)}</>}
-      <ActionButton title={busy ? 'Guardando…' : 'Guardar cambios'} disabled={busy} onPress={() => void submit()}/>
+      <ActionButton title={busy ? 'Guardando…' : 'Guardar cambios'} disabled={busy || !valid} onPress={() => void submit()}/>
       {!!message && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={typography.error}>{message}</Text>}
     </>}
   </Card><ActionButton title="Volver al detalle" secondary onPress={onClose}/></>;

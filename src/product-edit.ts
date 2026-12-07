@@ -1,5 +1,5 @@
 import { ApiError } from './session.ts';
-import { cmToMm, type Product } from './inventory.ts';
+import { cmToMm, positivePrice, type Product } from './inventory.ts';
 
 export type EditDraft = { name: string; salePrice: string; costPrice: string; status: Product['status']; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string; aluminumChargeMode: string };
 const cm = (value: number | string | null) => value === null ? '' : String(Number(value) / 10);
@@ -12,9 +12,9 @@ export function editBody(p: Product, draft: EditDraft, costAllowed: boolean): Re
   for (const key of ['salePrice', 'costPrice'] as const) {
     if (key === 'costPrice' && (!costAllowed || !Object.hasOwn(p, 'costPrice'))) continue;
     if (draft[key] === original[key]) continue;
-    const v = draft[key].trim();
+    const v = draft[key].trim().replace(',', '.');
     if (key === 'costPrice' && !v) { body[key] = null; continue; }
-    if (!/^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/.test(v)) throw Error('Revisa los precios.');
+    if (!positivePrice(v)) throw Error('Indica un precio mayor que cero.');
     body[key] = v;
   }
   for (const key of ['thicknessMm', 'widthMm', 'heightMm', 'lengthMm'] as const) {
@@ -35,6 +35,11 @@ export function editBody(p: Product, draft: EditDraft, costAllowed: boolean): Re
     body.aluminumChargeMode = draft.aluminumChargeMode;
   }
   return body;
+}
+export function editFieldError(p: Product, draft: EditDraft, key: keyof EditDraft, costAllowed: boolean): string {
+  const single = { ...editDraft(p), [key]: draft[key] };
+  try { editBody(p, single, costAllowed); return ''; }
+  catch (error) { return error instanceof Error ? error.message : 'Revisa este campo.'; }
 }
 
 type LockStore = { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; clear(key: string): Promise<void> };

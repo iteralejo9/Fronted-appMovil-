@@ -1,10 +1,16 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { editBody, editDraft, submitEdit } from '../src/product-edit.ts';
+import { editBody, editDraft, editFieldError, submitEdit } from '../src/product-edit.ts';
 import { ApiError } from '../src/session.ts';
 import type { Product } from '../src/inventory.ts';
 
 const product: Product = { id: 'p', companyId: 'a', name: 'Cristal', code: 'A', category: 'GLASS', unit: 'UNIT', status: 'ACTIVE', salePrice: '10.0000', currency: 'USD', thicknessMm: '4.000', widthMm: 1200, heightMm: null, lengthMm: null, color: 'Claro', finish: null, profileType: null, createdAt: '', updatedAt: '' };
+test('cero histórico intacto permite editar otros campos, no permite nuevos ceros', () => {
+  const p = { ...product, salePrice: '0.0000', costPrice: '0.0000' }; const d = editDraft(p);
+  d.name = '123'; assert.deepEqual(editBody(p, d, true), { name: '123' });
+  d.salePrice = '0'; assert.ok(editFieldError(p,d,'salePrice',true)); assert.throws(() => editBody(p,d,true));
+  d.salePrice = '1,25'; d.costPrice = '0,0001'; assert.deepEqual(editBody(p,d,true), {name:'123',salePrice:'1.25',costPrice:'0.0001'});
+});
 test('PATCH incluye solo cambios, convierte centímetros y no envía costo ausente', () => {
   const d = editDraft(product); d.widthMm = '120,5'; d.color = ''; d.costPrice = '20';
   assert.deepEqual(editBody(product, d, true), { widthMm: 1205, color: null });
