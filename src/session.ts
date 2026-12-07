@@ -41,7 +41,12 @@ export class Session {
       let res: Response;
       try { res = await this.fetcher(this.base + path, { ...init, signal: controller.signal, headers: { 'Content-Type': 'application/json', ...init.headers } }); }
       catch { throw new NetworkError(); }
-      if (!res.ok) throw new ApiError(res.status, res.status === 401 ? 'Credenciales o sesión inválidas.' : res.status === 429 ? 'Demasiados intentos. Espera e inténtalo de nuevo.' : 'No se pudo completar la solicitud.');
+      if (!res.ok) {
+        if (res.status === 400 && /^\/companies\/[^/]+\/orders\/preview$/.test(path)) {
+          try { const body: unknown = await res.json(); if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string' && body.message.length <= 300) throw new ApiError(400, body.message); } catch (error) { if (error instanceof ApiError) throw error; }
+        }
+        throw new ApiError(res.status, res.status === 401 ? 'Credenciales o sesión inválidas.' : res.status === 429 ? 'Demasiados intentos. Espera e inténtalo de nuevo.' : 'No se pudo completar la solicitud.');
+      }
       try { return res.status === 204 ? null : await res.json(); } catch { throw new Error('El servidor devolvió una respuesta inválida.'); }
     };
     try { return await Promise.race([request(), timeout]); } finally { if (timer) clearTimeout(timer); }
