@@ -34,6 +34,9 @@ export const typography = StyleSheet.create({
   section: { color: colors.navy, fontSize: 20, lineHeight: 27, fontWeight: '700' },
   body: { color: colors.text, fontSize: 16, lineHeight: 24 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
+  label: { color: colors.navy, fontSize: 14, lineHeight: 20, fontWeight: '700' },
+  bodyLarge: { color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '500' },
+  button: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
   error: { color: colors.error, fontSize: 16, lineHeight: 24 },
 });
 

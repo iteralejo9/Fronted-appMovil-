@@ -4,6 +4,20 @@ export const colors = {
   error: '#A32B2B', errorBackground: '#FDECEC', amber: '#805400', amberBackground: '#FFF5DC', tealLight: '#E4F3F3', overlay: 'rgba(16,44,87,0.55)',
 } as const;
 
+/**
+ * Bienvenida: degradado del color principal y formas translúcidas sobre él. El texto encima es blanco
+ * (≥ 5,9:1 sobre tealButton y más sobre navy); `onBrandMuted` sólo para texto secundario de 16 px o más.
+ */
+export const brand = {
+  gradient: ['#086F72', '#0A5A6B', '#102C57'] as const,
+  onBrand: '#FFFFFF', onBrandMuted: 'rgba(255,255,255,0.88)',
+  glass: 'rgba(255,255,255,0.16)', glassStrong: 'rgba(255,255,255,0.30)', glassEdge: 'rgba(255,255,255,0.55)',
+  aluminum: ['#E6EBEF', '#B7C1C9', '#8E9AA4'] as const, aluminumEdge: '#6F7C87',
+  dot: 'rgba(255,255,255,0.45)',
+  /** Tarjetas con texto sobre el degradado: oscurecen el fondo para que el blanco supere 7:1. */
+  panel: 'rgba(16,44,87,0.42)', panelEdge: 'rgba(255,255,255,0.22)',
+} as const;
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { small: 10, card: 16, circle: 999 } as const;
 export const productSwatches: Record<string, string> = { negro:'#182D46', 'madera claro':'#C49361', 'madera oscuro':'#6B4423', natural:'#9BA6AD', blanco:'#FFFFFF', claro:'#E4F3F3', bronce:'#9C6948', gris:'#6B7280', verde:'#327451', azul:'#1E56A0', espejo:'#B5C4CB', reflectivo:'#8EA3A8', 'esmerilado/satinado':'#DCE5ED', catedral:'#D8C7A9' };
