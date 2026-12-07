@@ -138,7 +138,7 @@ test('sesión vencida: limpia empresa y detiene consultas', async () => {
   state.setCompany(companyA);
   const revision = state.revision;
   session.onExpired?.();
-  assert.deepEqual({ ...state.getSnapshot(), ready: true }, { ready: true, authenticated: false, company: null, notice: SESSION_EXPIRED });
+  assert.deepEqual({ ...state.getSnapshot(), ready: true }, { ready: true, authenticated: false, company: null, notice: SESSION_EXPIRED, email: undefined });
   assert.notEqual(state.revision, revision);
 });
 

@@ -9,7 +9,7 @@ import { colors, radius, space } from './design';
 import { aluminumChargeModes, productColors, productValid, type Product } from './inventory';
 import { editBody, editDraft, submitEdit, type EditDraft } from './product-edit';
 import { ApiError } from './session';
-import { successFeedback } from './feedback';
+import { errorFeedback, successFeedback } from './feedback';
 
 const input = { ...typography.body, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.small, padding: space.md, minHeight: 48, color: colors.navy } as const;
 const store = { get: (key: string) => SecureStore.getItemAsync(key), set: (key: string, value: string) => SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }), clear: (key: string) => SecureStore.deleteItemAsync(key) };
@@ -60,6 +60,7 @@ export function ProductEdit({ product, onClose, onSaved }: { product: Product; o
       else if (result === 'locked') setMessage('No se confirmó un cambio anterior. Contacta al administrador.');
     } catch (error) {
       if (!current()) return;
+      errorFeedback('No se pudo confirmar el resultado.');
       if (error instanceof ApiError && error.status === 400) setMessage('Revisa los datos del producto.');
       else if (error instanceof ApiError && error.status === 403) { setPermission(null); setMessage('No tienes permiso para editar productos.'); }
       else if (error instanceof ApiError && error.status === 404) setMessage('Este producto ya no está disponible.');

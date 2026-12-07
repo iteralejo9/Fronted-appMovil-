@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { session } from './api';
-import { ActionButton, Card, Screen, typography } from './components';
+import { ActionButton, Card, Screen, SkeletonList, typography } from './components';
 import { useSession } from './context';
 import { colors } from './design';
 import { classifyTeamError, loadTeam, type TeamError, type TeamMember } from './team';
@@ -45,7 +45,7 @@ export function TeamScreen() {
     <Text style={typography.eyebrow}>ESPACIO DE TRABAJO</Text>
     <Text accessibilityRole="header" style={typography.title}>Equipo</Text>
     <Text style={typography.muted}>{s.company.name}</Text>
-    {kind === 'loading' ? <Card><ActivityIndicator color={colors.tealButton} accessibilityLabel="Cargando equipo"/><Text style={typography.body}>Cargando equipo…</Text></Card> :
+    {kind === 'loading' ? <SkeletonList label="Cargando equipo"/> :
       kind === 'ready' ? <>
         {current?.members.length === 0 ? <Card><Text style={typography.section}>Sin miembros disponibles</Text><Text style={typography.body}>No hay miembros para mostrar en esta empresa.</Text></Card> :
           current?.members.map(member => <Card key={member.id}>

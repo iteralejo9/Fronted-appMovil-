@@ -3,7 +3,7 @@ import { ActivityIndicator, Text } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { session } from './api';
 import { classifyAreasError, loadAreas, type Area, type AreasError } from './areas';
-import { ActionButton, Card, Screen, typography } from './components';
+import { ActionButton, Card, Screen, SkeletonList, typography } from './components';
 import { useSession } from './context';
 import { colors } from './design';
 
@@ -42,7 +42,7 @@ export function AreasScreen() {
     <Text style={typography.eyebrow}>ESPACIO DE TRABAJO</Text>
     <Text accessibilityRole="header" style={typography.title}>Áreas</Text>
     <Text style={typography.muted}>{s.company.name}</Text>
-    {kind === 'loading' ? <Card><ActivityIndicator color={colors.tealButton} accessibilityLabel="Cargando áreas"/><Text style={typography.body}>Cargando áreas…</Text></Card> :
+    {kind === 'loading' ? <SkeletonList label="Cargando áreas"/> :
       kind === 'ready' ? <>
         {current?.areas.length === 0 ? <Card><Text style={typography.section}>Sin áreas disponibles</Text><Text style={typography.body}>Esta empresa aún no tiene áreas configuradas.</Text></Card> :
           current?.areas.map(area => <Card key={area.id}>

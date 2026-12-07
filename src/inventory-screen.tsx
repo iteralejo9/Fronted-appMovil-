@@ -2,13 +2,13 @@ import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { session } from './api';
-import { ActionButton, Card, Screen, typography } from './components';
+import { ActionButton, Card, Screen, SkeletonList, typography } from './components';
 import { useSession } from './context';
 import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 import { ProductEdit } from './product-edit-screen';
-import { successFeedback } from './feedback';
+import { errorFeedback, successFeedback } from './feedback';
 import { CatalogSearch, ProductCard, catalogCategories, searchCatalog } from './catalog-ui';
 
 const messages: Record<InventoryError, string> = {
@@ -48,7 +48,7 @@ function useInventory<T>(id?: string) {
 }
 
 function Status({ kind, retry }: { kind: 'loading' | InventoryError; retry: () => void }) {
-  return <Card>{kind === 'loading' ? <><ActivityIndicator color={colors.tealButton} accessibilityLabel="Cargando catálogo"/><Text style={typography.body}>Cargando catálogo…</Text></> : <><Text accessibilityRole="alert" style={typography.error}>{messages[kind]}</Text>{kind !== 'denied' && kind !== 'expired' && <ActionButton title="Reintentar" onPress={retry}/>}</>}</Card>;
+  return kind === 'loading' ? <SkeletonList label="Cargando catálogo"/> : <Card><Text accessibilityRole="alert" style={typography.error}>{messages[kind]}</Text>{kind !== 'denied' && kind !== 'expired' && <ActionButton title="Reintentar" onPress={retry}/>}</Card>;
 }
 function ProductFields({ product: p }: { product: Product }) {
   return <><Text style={typography.body}>Código: {p.code}</Text><Text style={typography.body}>Categoría: {categories[p.category]} · Unidad: {units[p.unit]}</Text>
@@ -159,6 +159,7 @@ function DraftForm({ companyId, authenticated }: { companyId: string; authentica
       if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); successFeedback('Producto creado'); }
     } catch (error) {
       if (!current()) return;
+      errorFeedback('No se pudo confirmar el resultado.');
       if (error instanceof ApiError && error.status === 400) setMessage('El servidor rechazó los datos. Revísalos.');
       else if (error instanceof ApiError && error.status === 409) setMessage('Ya existe un producto con este código.');
       else if (error instanceof ApiError && [401, 403, 404].includes(error.status) || error instanceof SessionEnded) { setLocked(true); setMessage('Sesión, permiso o empresa no disponibles. Vuelve a iniciar sesión o consulta al administrador.'); }
