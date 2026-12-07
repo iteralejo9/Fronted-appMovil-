@@ -5,7 +5,7 @@ import { session } from './api';
 import { currentContextRevision, useSession } from './context';
 import { ActionButton, Card, Screen, typography } from './components';
 import { colors, radius, space } from './design';
-import { acceptInvitation, invitationRejected, validInvitationCode } from './invitation';
+import { acceptInvitation, invitationBadFormat, invitationInputNote, invitationRejected, normalizeInvitationInput, validInvitationCode } from './invitation';
 
 const styles = StyleSheet.create({ input: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.small, padding: space.md, minHeight: 48, ...typography.body } });
 
@@ -20,11 +20,12 @@ export function JoinCompany() {
     return () => { active.current = false; focusRevision.current++; setCode(''); if (submitting.current) { setBusy(false); setUncertain(true); setError('No pudimos confirmar el resultado. Consulta tus empresas antes de intentar de nuevo.'); } };
   }, [s.ready, s.authenticated]));
   if (!s.authenticated) return null;
+  const linkNote = invitationInputNote(code);
   const submit = async () => {
     if (submitting.current || uncertain) return;
-    const value = code.trim();
-    if (!value) { setError('Escribe tu código de invitación.'); return; }
-    if (!validInvitationCode(value)) { setError(invitationRejected); return; }
+    const { code: value } = normalizeInvitationInput(code);
+    if (!code.trim()) { setError('Escribe tu código de invitación.'); return; }
+    if (!validInvitationCode(value)) { setError(invitationBadFormat); return; }
     submitting.current = true; setBusy(true); setError('');
     const revision = currentContextRevision(), focus = focusRevision.current;
     const result = await acceptInvitation((path, init) => session.requestOnce(path, init), value);
@@ -40,8 +41,12 @@ export function JoinCompany() {
   };
   return <Screen>
     <Text accessibilityRole="header" style={typography.title}>Unirme a una empresa</Text>
-    <Text style={typography.body}>Usa el código que te compartieron para esta cuenta.</Text>
-    <Card><Text style={typography.body}>Código de invitación</Text><TextInput accessibilityLabel="Código de invitación" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} secureTextEntry editable={!busy && !uncertain} style={styles.input}/></Card>
+    <Text style={typography.body}>Pega el código o el enlace que te compartieron. Debes haber entrado con el mismo correo al que se envió la invitación.</Text>
+    <Card>
+      <Text style={typography.body}>Código o enlace de invitación</Text>
+      <TextInput accessibilityLabel="Código o enlace de invitación" value={code} onChangeText={value => { setCode(value); if (error) setError(''); }} autoCapitalize="none" autoCorrect={false} spellCheck={false} multiline editable={!busy && !uncertain} style={styles.input}/>
+      {!!linkNote && <Text style={typography.body}>{linkNote}</Text>}
+    </Card>
     {!!error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={typography.error}>{error}</Text>}
     {!uncertain && <ActionButton title={busy ? 'Enviando…' : 'Unirme'} disabled={busy} onPress={() => void submit()}/>}
     <ActionButton title={uncertain ? 'Consultar mis empresas' : 'Volver a mis empresas'} secondary disabled={busy} onPress={() => { setCode(''); router.replace('/companies'); }}/>
