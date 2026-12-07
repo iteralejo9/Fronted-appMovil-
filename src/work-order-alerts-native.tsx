@@ -28,10 +28,6 @@ export const alertsStore = new AlertsStore();
 /** "Ahora no" vale para esta sesión: se vuelve a ofrecer tras iniciar sesión otra vez. */
 let postponed = false;
 
-// TEMPORAL [avisos]: diagnóstico en la consola de Expo. Quitar tras la prueba en teléfono.
-const log = (...args: unknown[]) => console.log('[avisos]', ...args);
-const describeError = (e: unknown) => e instanceof Error ? e.message : String(e);
-
 let configured = false;
 let channelReady: Promise<void> = Promise.resolve();
 function configure() {
@@ -39,53 +35,34 @@ function configure() {
   try {
     // También con la app en primer plano: banner, lista y sonido.
     Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
-    log('manejador de primer plano configurado');
     if (Platform.OS === 'android') {
       channelReady = Notifications.setNotificationChannelAsync(CHANNEL, {
         name: 'Comandas', description: 'Nuevas comandas de tu área', importance: Notifications.AndroidImportance.HIGH,
         sound: 'default', enableVibrate: true, vibrationPattern: [0, 250, 200, 250], lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-      }).then(channel => log('canal', CHANNEL, channel ? `creado (importancia ${channel.importance})` : 'no creado (null)'))
-        .catch(e => log('canal: error', describeError(e)));
+      }).then(() => {}, () => {});
     }
-  } catch (e) { log('módulo de notificaciones no disponible', describeError(e)); /* quedan el toast y la insignia */ }
+  } catch { /* sin módulo de notificaciones: quedan el toast y la insignia */ }
 }
 
 async function notify(companyId: string, item: Parameters<typeof alertContent>[0], granted: boolean) {
   const { title, body } = alertContent(item);
   try { toast(title, { description: body }); } catch {}
-  if (!granted) { log('sin permiso: sólo toast para', item.id); return; }
+  if (!granted) return;
   await schedule(title, body, alertData(companyId, item.id));
 }
 
 async function schedule(title: string, body: string, data: Record<string, unknown>) {
   try {
     await channelReady; // en Android, un aviso con un canal inexistente no se muestra
-    const id = await Notifications.scheduleNotificationAsync({
+    await Notifications.scheduleNotificationAsync({
       content: { title, body, sound: 'default', data, ...(Platform.OS === 'android' ? { priority: Notifications.AndroidNotificationPriority.HIGH } : {}) },
       trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
     });
-    log('scheduleNotificationAsync OK, id', id, '·', title);
-    return true;
-  } catch (e) { log('scheduleNotificationAsync ERROR', describeError(e)); return false; }
+  } catch {}
 }
 
 async function permissionGranted() {
-  try { const p = await Notifications.getPermissionsAsync(); log('permiso', p.status, 'granted', p.granted, 'canPreguntar', p.canAskAgain); return p.granted; }
-  catch (e) { log('permiso: error', describeError(e)); return false; }
-}
-
-/** TEMPORAL [avisos]: botón «Probar aviso» del inicio de Bodega. Pide permiso si falta y lanza un aviso de ejemplo. */
-export async function sendTestAlert() {
-  configure();
-  log('Probar aviso: inicio');
-  let granted = await permissionGranted();
-  if (!granted) {
-    try { const r = await Notifications.requestPermissionsAsync(); log('permiso solicitado →', r.status, 'granted', r.granted); granted = r.granted; }
-    catch (e) { log('permiso solicitado: error', describeError(e)); }
-  }
-  if (!granted) { toast('Notificaciones desactivadas', { description: 'Actívalas en los ajustes del teléfono para esta app.' }); return; }
-  const ok = await schedule('🔔 Aviso de prueba', 'Si ves esto, las notificaciones funcionan.', { test: true });
-  toast(ok ? 'Aviso de prueba enviado' : 'No se pudo mostrar el aviso', { description: ok ? 'Revisa la barra de notificaciones.' : 'Mira los registros [avisos] en la consola de Expo.' });
+  try { return (await Notifications.getPermissionsAsync()).granted; } catch { return false; }
 }
 
 /** Abre Mis comandas con la comanda resaltada, si el aviso es de la empresa activa. */
@@ -107,7 +84,6 @@ export function WorkOrderAlerts() {
   const snap = useSyncExternalStore(alertsStore.subscribe, alertsStore.getSnapshot);
 
   useEffect(() => {
-    log('vigilante montado', Platform.OS);
     configure();
     let sub: { remove: () => void } | undefined;
     try {
@@ -123,7 +99,6 @@ export function WorkOrderAlerts() {
     tracker.reset(); alertsStore.clear();
     try { void Notifications.dismissAllNotificationsAsync().catch(() => {}); } catch {}
     if (!s.authenticated) postponed = false;
-    log('sesión', s.authenticated ? 'iniciada' : 'cerrada', '· empresa', companyId ?? '(ninguna)', '→ base reiniciada');
     if (!companyId) return;
 
     const revision = currentContextRevision();
@@ -141,18 +116,15 @@ export function WorkOrderAlerts() {
           const access = parseAccess(await session.request(`/companies/${encodeURIComponent(companyId)}/me/access`), companyId);
           if (!alive()) return;
           areas = bodegaAreas(access); checkedAt = Date.now();
-          log('acceso verificado · áreas de Bodega', areas.length ? areas.join(', ') : '(ninguna: sin avisos para este rol)');
         }
         if (!areas.length) { alertsStore.set({ companyId, pending: null, askPermission: false }); next = ACCESS_MS; return; }
         if (!asked) {
           asked = true;
-          try { const p = await Notifications.getPermissionsAsync(); log('permiso inicial', p.status, 'granted', p.granted, 'canPreguntar', p.canAskAgain); if (alive() && shouldAskPermission(p, postponed)) alertsStore.set({ askPermission: true }); } catch (e) { log('permiso inicial: error', describeError(e)); }
+          try { const p = await Notifications.getPermissionsAsync(); if (alive() && shouldAskPermission(p, postponed)) alertsStore.set({ askPermission: true }); } catch {}
         }
         const items = await listWorkOrders(session.request.bind(session), companyId);
         if (!alive()) return;
-        const hadBaseline = tracker.hasBaseline;
         const fresh = tracker.observe(alertScope(revision, companyId, areas), items, areas);
-        log('consulta', items.length, 'comandas', hadBaseline ? `· nuevas: ${fresh.length ? fresh.map(w => w.id).join(', ') : 'ninguna'}` : '· primera consulta: base fijada, sin avisar');
         alertsStore.set({ companyId, pending: pendingCount(items, areas) });
         if (fresh.length) {
           const granted = await permissionGranted();
@@ -160,8 +132,7 @@ export function WorkOrderAlerts() {
         }
       } catch (e) {
         // Sesión terminada o sin permiso: se detiene hasta el próximo cambio de sesión o empresa.
-        if (stopPolling(e)) { log('consulta detenida (sesión o permiso)', describeError(e)); alertsStore.set({ companyId, pending: null }); cancelled = true; return; }
-        log('consulta fallida, reintento en', RETRY_MS / 1000, 's:', describeError(e));
+        if (stopPolling(e)) { alertsStore.set({ companyId, pending: null }); cancelled = true; return; }
         next = RETRY_MS; // sin conexión u otro fallo pasajero
       } finally {
         inflight = false;
@@ -178,7 +149,7 @@ export function WorkOrderAlerts() {
   const close = () => { postponed = true; alertsStore.set({ askPermission: false }); };
   const enable = async () => {
     alertsStore.set({ askPermission: false });
-    try { const r = await Notifications.requestPermissionsAsync(); log('permiso solicitado →', r.status, 'granted', r.granted); } catch (e) { log('permiso solicitado: error', describeError(e)); }
+    try { await Notifications.requestPermissionsAsync(); } catch {}
   };
   return <BottomSheet visible={snap.askPermission && !!companyId} onClose={close}>
     <Text accessibilityRole="header" style={typography.section}>🔔 No te pierdas ninguna comanda</Text>
