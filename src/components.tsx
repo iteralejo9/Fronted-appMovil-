@@ -12,11 +12,11 @@ export function Card({ children, style }: { children: React.ReactNode; style?: V
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
-export function ActionButton({ title, onPress, secondary = false, disabled = false }: {
-  title: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
+export function ActionButton({ title, onPress, secondary = false, disabled = false, large = false }: {
+  title: string; onPress: () => void; secondary?: boolean; disabled?: boolean; large?: boolean;
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled }}
-    disabled={disabled} onPress={() => { touchFeedback(); onPress(); }} style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && styles.dimmed, pressed && { transform: [{ scale: 0.97 }] }]}>
+    disabled={disabled} onPress={() => { touchFeedback(); onPress(); }} style={({ pressed }) => [styles.button, large && { minHeight: 56 }, secondary && styles.secondary, (pressed || disabled) && styles.dimmed, pressed && { transform: [{ scale: 0.97 }] }]}>
     <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{title}</Text>
   </Pressable>;
 }
