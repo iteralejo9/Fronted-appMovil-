@@ -1,6 +1,6 @@
 import { NetworkError, StorageError } from './session.ts';
 
-export type Company = { id: string; name: string; status: string; createdAt: string };
+export type Company = { id: string; name: string; status: string; createdAt: string; roleLabel?: string };
 export type SessionSnapshot = { ready: boolean; authenticated: boolean; notice: string; company: Company | null; email?: string };
 
 /** Lo que el estado necesita de `Session` (así se puede probar con la clase real o con un doble). */
