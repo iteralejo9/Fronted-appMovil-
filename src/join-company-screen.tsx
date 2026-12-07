@@ -6,6 +6,7 @@ import { currentContextRevision, useSession } from './context';
 import { ActionButton, Card, Screen, typography } from './components';
 import { colors, radius, space } from './design';
 import { acceptInvitation, invitationBadFormat, invitationInputNote, invitationRejected, normalizeInvitationInput, validInvitationCode } from './invitation';
+import { successFeedback } from './feedback';
 
 const styles = StyleSheet.create({ input: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.small, padding: space.md, minHeight: 48, ...typography.body } });
 
@@ -32,7 +33,7 @@ export function JoinCompany() {
     submitting.current = false;
     if (!active.current || focus !== focusRevision.current || revision !== currentContextRevision()) return;
     setBusy(false);
-    if (result === 'accepted') { setCode(''); router.replace('/companies'); }
+    if (result === 'accepted') { setCode(''); successFeedback('Invitación aceptada'); router.replace('/companies'); }
     else if (result === 'rejected') setError(invitationRejected);
     else if (result === 'rate-limit') setError('Demasiados intentos. Espera antes de volver a intentarlo.');
     else if (result === 'session') { setCode(''); setUncertain(true); setError('Tu sesión no está disponible. Vuelve a iniciar sesión y consulta tus empresas.'); }

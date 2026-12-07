@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { colors, radius, space } from './design';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming, cancelAnimation } from 'react-native-reanimated';
+import { touchFeedback } from './feedback';
 
 export function Screen({ children }: { children: React.ReactNode }) {
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>{children}</ScrollView>;
@@ -14,9 +16,16 @@ export function ActionButton({ title, onPress, secondary = false, disabled = fal
   title: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled }}
-    disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && styles.dimmed]}>
+    disabled={disabled} onPress={() => { touchFeedback(); onPress(); }} style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && styles.dimmed, pressed && { transform: [{ scale: 0.97 }] }]}>
     <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{title}</Text>
   </Pressable>;
+}
+
+export function SkeletonList({ label }: { label: string }) {
+  const opacity = useSharedValue(0.55);
+  useEffect(() => { opacity.value = withRepeat(withTiming(1, { duration: 700, easing: Easing.inOut(Easing.ease), reduceMotion: ReduceMotion.System }), -1, true, undefined, ReduceMotion.System); return () => cancelAnimation(opacity); }, [opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return <View accessibilityLabel={label} accessibilityRole="progressbar" style={{ gap: space.lg }}>{[0, 1, 2].map(i => <Card key={i}><Animated.View style={[{ height: space.xl, width: '65%', backgroundColor: colors.border, borderRadius: radius.small }, style]}/><Animated.View style={[{ height: space.lg, width: '85%', backgroundColor: colors.border, borderRadius: radius.small }, style]}/></Card>)}</View>;
 }
 
 export const typography = StyleSheet.create({

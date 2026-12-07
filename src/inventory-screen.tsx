@@ -8,6 +8,7 @@ import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 import { ProductEdit } from './product-edit-screen';
+import { successFeedback } from './feedback';
 import { CatalogSearch, ProductCard, catalogCategories, searchCatalog } from './catalog-ui';
 
 const messages: Record<InventoryError, string> = {
@@ -155,7 +156,7 @@ function DraftForm({ companyId, authenticated }: { companyId: string; authentica
       if (verified.kind === 'denied') { setAccess('denied'); setCanReadCost(false); return; }
       setCanReadCost(verified.canReadCost);
       const result = await createProduct((path, init) => session.requestOnce(path, init), companyId, draft, current, verified.canReadCost);
-      if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); }
+      if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); successFeedback('Producto creado'); }
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 400) setMessage('El servidor rechazó los datos. Revísalos.');
