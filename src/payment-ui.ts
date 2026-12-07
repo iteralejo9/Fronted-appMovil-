@@ -5,3 +5,7 @@ export function confirmedBalance(value: unknown): string | null {
   return typeof balance === 'string' && /^\d+\.\d{2}$/.test(balance) ? balance : null;
 }
 export function paymentAmount(value: string): string { return value.trim().replace(',', '.'); }
+/** Fecha civil local, sin convertir a UTC ni desplazar el día. */
+export function localPaymentDate(date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}

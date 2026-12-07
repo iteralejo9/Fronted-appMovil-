@@ -8,6 +8,7 @@ import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 import { ProductEdit } from './product-edit-screen';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { errorFeedback, successFeedback } from './feedback';
 import { CatalogSearch, ProductCard, catalogCategories, searchCatalog } from './catalog-ui';
 
@@ -82,7 +83,7 @@ function InventoryList({ companyId }: { companyId: string }) {
       <Text style={typography.body}>Espesor o largo (cm)</Text><TextInput accessibilityLabel="Filtrar por espesor o largo en centímetros" value={dimension} onChangeText={setDimension} keyboardType="decimal-pad" style={inputStyle}/>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{([['ALL', 'Todos'], ['ACTIVE', 'Activos'], ['INACTIVE', 'Inactivos']] as const).map(([key, label]) => <View key={key} style={{ flexGrow: 1 }}><ActionButton title={label} secondary={status !== key} onPress={() => setStatus(key)}/></View>)}</View>
       {(query || color || dimension || category !== 'ALL' || status !== 'ALL') ? <ActionButton title="Limpiar filtros" secondary onPress={() => { setQuery(''); setCategory('ALL'); setColor(''); setDimension(''); setStatus('ALL'); }}/> : null}
-      {filtered.length === 0 ? <Card><Text style={typography.body}>No hay productos para mostrar.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label}</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
+      {filtered.length === 0 ? <Card><MaterialCommunityIcons name="package-variant-closed" size={48} color={colors.muted}/><Text style={typography.body}>No encontramos productos. Prueba otros filtros.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label} ({group.length})</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
     </>}
     <ActionButton title="Nuevo producto" secondary onPress={() => router.push('/inventory/new')}/>
     <ActionButton title="Volver al inicio" secondary onPress={() => router.replace('/dashboard')}/>
