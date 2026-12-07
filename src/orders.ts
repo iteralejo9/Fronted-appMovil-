@@ -25,6 +25,8 @@ export function stopPolling(error:unknown) { return error instanceof SessionEnde
 export type CatalogProduct={id:string;name:string;code:string;category:'GLASS'|'ALUMINUM'|'ACCESSORY'|'TOOL'|'OTHER';unit:string;status:string;salePrice?:string;currency?:string;lengthMm?:number|null;aluminumChargeMode?:'BARRA_COMPLETA'|'POR_METRO'|null};
 export type Line = {productId:string;quantity?:string;widthMm?:number;heightMm?:number;cutsMm?:number[]};
 export function cmToMm(input:string):number|null { const s=input.trim().replace(',', '.'); if(!/^\d+(?:\.\d)?$/.test(s))return null;const n=Math.round(Number(s)*10);return Number.isSafeInteger(n)&&n>0&&n<=2147483647?n:null; }
+/** Forma de cobro del aluminio, explicada al vendedor y al cliente (null si no es aluminio o no se conoce). */
+export const chargeModeText=(mode?:string|null)=>mode==='POR_METRO'?'Se cobra por metro cortado · el retal queda en el negocio':mode==='BARRA_COMPLETA'?'Se cobra la barra completa · el retal es del cliente':null;
 export const formatCm=(mm:number)=>`${new Intl.NumberFormat('es-EC',{maximumFractionDigits:1}).format(mm/10)} cm`;
 export const formatMoney=(amount:string,currency='USD')=>new Intl.NumberFormat('es-EC',{style:'currency',currency}).format(Number(amount));
 export function filterCommands(items:WorkOrder[], tab:'pending'|'ready') { return items.filter(w=>tab==='ready'?w.status==='LISTO':w.status==='PENDIENTE'||w.status==='EN_PROCESO').slice().sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)); }

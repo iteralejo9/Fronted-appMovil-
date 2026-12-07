@@ -2,9 +2,20 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { areaColors, colors, radius, space } from './design';
 import { typography } from './components';
-import { formatCm, type Aluminum } from './orders';
+import { chargeModeText, formatCm, type Aluminum } from './orders';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { formatMoney, type Order } from './orders';
 import Svg, { Defs, Pattern, Rect, Path } from 'react-native-svg';
+
+/** Cómo se cobra un aluminio y de quién es el retal; con icono y texto, nunca sólo color. */
+export function ChargeModeNote({ mode }: { mode?: string | null }) {
+  const text = chargeModeText(mode);
+  if (!text) return null;
+  return <View accessible accessibilityLabel={text} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.tealLight, borderRadius: radius.small, padding: space.sm }}>
+    <MaterialCommunityIcons name={mode === 'POR_METRO' ? 'ruler' : 'package-variant-closed'} size={20} color={colors.tealButton}/>
+    <Text style={[typography.body, { flex: 1 }]}>{text}</Text>
+  </View>;
+}
 
 export function ageLabel(date: string, now = Date.now()): string {
   const elapsed = now - Date.parse(date);
