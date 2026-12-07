@@ -1,7 +1,7 @@
 import { NetworkError, StorageError } from './session.ts';
 
-export type Company = { id: string; name: string; status: string; createdAt: string };
-export type SessionSnapshot = { ready: boolean; authenticated: boolean; notice: string; company: Company | null };
+export type Company = { id: string; name: string; status: string; createdAt: string; roleLabel?: string };
+export type SessionSnapshot = { ready: boolean; authenticated: boolean; notice: string; company: Company | null; email?: string };
 
 /** Lo que el estado necesita de `Session` (así se puede probar con la clase real o con un doble). */
 export interface SessionLike {
@@ -68,7 +68,7 @@ export class SessionState {
     await this.session.login(email, password);
     // Nada de la cuenta anterior: ni empresa, ni avisos, ni respuestas en curso (revision).
     this.epoch++; this.revision++;
-    this.update({ authenticated: true, company: null, notice: '' });
+    this.update({ authenticated: true, company: null, notice: '', email: email.trim() });
   };
 
   /**
@@ -77,7 +77,7 @@ export class SessionState {
    */
   logout = async () => {
     const epoch = ++this.epoch; this.revision++;
-    this.update({ authenticated: false, company: null, notice: '' });
+    this.update({ authenticated: false, company: null, notice: '', email: undefined });
     const result = this.session.logout();
     await this.session.whenLoggedOutLocally();
     void result.then(({ local }) => { if (!local && epoch === this.epoch) this.update({ notice: LOCAL_CLEANUP_FAILED }); }, () => {});
@@ -85,6 +85,6 @@ export class SessionState {
 
   private expire() {
     this.epoch++; this.revision++;
-    this.update({ authenticated: false, company: null, notice: SESSION_EXPIRED });
+    this.update({ authenticated: false, company: null, notice: SESSION_EXPIRED, email: undefined });
   }
 }

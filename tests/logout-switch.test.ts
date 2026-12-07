@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { Session, SessionEnded, StorageError } from '../src/session.ts';
 import { SessionState, LOCAL_CLEANUP_FAILED, SESSION_EXPIRED, type Company } from '../src/session-state.ts';
+import { registerAccount } from '../src/registration.ts';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
@@ -138,7 +139,7 @@ test('sesión vencida: limpia empresa y detiene consultas', async () => {
   state.setCompany(companyA);
   const revision = state.revision;
   session.onExpired?.();
-  assert.deepEqual({ ...state.getSnapshot(), ready: true }, { ready: true, authenticated: false, company: null, notice: SESSION_EXPIRED });
+  assert.deepEqual({ ...state.getSnapshot(), ready: true }, { ready: true, authenticated: false, company: null, notice: SESSION_EXPIRED, email: undefined });
   assert.notEqual(state.revision, revision);
 });
 
@@ -149,4 +150,32 @@ test('cada cambio de cuenta o empresa avisa a la interfaz', async () => {
   await state.login('a@x', 'p'); state.setCompany(companyA); await state.logout();
   stop(); await state.login('b@x', 'p');
   assert.equal(calls, 3);
+});
+
+test('registrar A no abre sesión; entrar con B no conserva datos de A', async () => {
+  const store = memoryStore(); const { fetcher, seen } = fakeServer();
+  const session = new Session('https://api', store, fetcher, 200); const state = new SessionState(session);
+  await registerAccount(session, state.getSnapshot().authenticated, 'Cuenta A', 'a@x', 'password');
+  assert.equal(session.hasAccess, false); assert.equal(store.peek(), null);
+  assert.equal(state.getSnapshot().authenticated, false);
+  await state.login('b@x', 'password');
+  assert.equal(state.getSnapshot().email, 'b@x'); assert.equal(state.getSnapshot().company, null);
+  assert.equal(store.peek(), 'refresh-b@x'); assert.deepEqual(await session.request('/companies'), []);
+  assert.equal(seen.find(c => c.path === '/auth/register')?.auth, null);
+  assert.equal(seen.at(-1)?.auth, 'Bearer access-b@x');
+});
+
+test('cerrar A, registrar C y entrar con B no reutiliza la cuenta anterior', async () => {
+  const store = memoryStore(); const { fetcher, seen } = fakeServer();
+  const session = new Session('https://api', store, fetcher, 200); const state = new SessionState(session);
+  await state.login('a@x', 'password'); state.setCompany(companyA);
+  await assert.rejects(registerAccount(session, state.getSnapshot().authenticated, 'C', 'c@x', 'password'), /sesión abierta/);
+  await state.logout();
+  await registerAccount(session, state.getSnapshot().authenticated, 'C', 'c@x', 'password');
+  assert.equal(session.hasAccess, false); assert.equal(store.peek(), '');
+  await state.login('b@x', 'password');
+  assert.equal(state.getSnapshot().email, 'b@x'); assert.equal(state.getSnapshot().company, null);
+  assert.equal(store.peek(), 'refresh-b@x'); assert.deepEqual(await session.request('/companies'), []);
+  const start = seen.findIndex(c => c.path === '/auth/login' && c.body?.includes('b@x'));
+  assert.ok(seen.slice(start).every(c => !c.auth?.includes('a@x') && !c.auth?.includes('c@x')));
 });

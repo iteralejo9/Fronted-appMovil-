@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useSyncExternalSt
 import { session, configurationError } from './api';
 import { SessionState, type Company } from './session-state';
 
-type State = { ready:boolean; authenticated:boolean; notice:string; company:Company|null; setCompany:(c:Company|null)=>void; login:(e:string,p:string)=>Promise<void>; logout:()=>Promise<void>; };
+type State = { ready:boolean; authenticated:boolean; notice:string; company:Company|null; email?:string; setCompany:(c:Company|null)=>void; login:(e:string,p:string)=>Promise<void>; logout:()=>Promise<void>; };
 const Context = createContext<State>(null as unknown as State);
 
 // Un único estado para toda la app, ligado a la única `Session`.

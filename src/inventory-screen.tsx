@@ -2,12 +2,14 @@ import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { session } from './api';
-import { ActionButton, Card, Screen, typography } from './components';
+import { ActionButton, Card, Screen, SkeletonList, typography } from './components';
 import { useSession } from './context';
 import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 import { ProductEdit } from './product-edit-screen';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { errorFeedback, successFeedback } from './feedback';
 import { CatalogSearch, ProductCard, catalogCategories, searchCatalog } from './catalog-ui';
 
 const messages: Record<InventoryError, string> = {
@@ -47,7 +49,7 @@ function useInventory<T>(id?: string) {
 }
 
 function Status({ kind, retry }: { kind: 'loading' | InventoryError; retry: () => void }) {
-  return <Card>{kind === 'loading' ? <><ActivityIndicator color={colors.tealButton} accessibilityLabel="Cargando catálogo"/><Text style={typography.body}>Cargando catálogo…</Text></> : <><Text accessibilityRole="alert" style={typography.error}>{messages[kind]}</Text>{kind !== 'denied' && kind !== 'expired' && <ActionButton title="Reintentar" onPress={retry}/>}</>}</Card>;
+  return kind === 'loading' ? <SkeletonList label="Cargando catálogo"/> : <Card><Text accessibilityRole="alert" style={typography.error}>{messages[kind]}</Text>{kind !== 'denied' && kind !== 'expired' && <ActionButton title="Reintentar" onPress={retry}/>}</Card>;
 }
 function ProductFields({ product: p }: { product: Product }) {
   return <><Text style={typography.body}>Código: {p.code}</Text><Text style={typography.body}>Categoría: {categories[p.category]} · Unidad: {units[p.unit]}</Text>
@@ -81,7 +83,7 @@ function InventoryList({ companyId }: { companyId: string }) {
       <Text style={typography.body}>Espesor o largo (cm)</Text><TextInput accessibilityLabel="Filtrar por espesor o largo en centímetros" value={dimension} onChangeText={setDimension} keyboardType="decimal-pad" style={inputStyle}/>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{([['ALL', 'Todos'], ['ACTIVE', 'Activos'], ['INACTIVE', 'Inactivos']] as const).map(([key, label]) => <View key={key} style={{ flexGrow: 1 }}><ActionButton title={label} secondary={status !== key} onPress={() => setStatus(key)}/></View>)}</View>
       {(query || color || dimension || category !== 'ALL' || status !== 'ALL') ? <ActionButton title="Limpiar filtros" secondary onPress={() => { setQuery(''); setCategory('ALL'); setColor(''); setDimension(''); setStatus('ALL'); }}/> : null}
-      {filtered.length === 0 ? <Card><Text style={typography.body}>No hay productos para mostrar.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label}</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
+      {filtered.length === 0 ? <Card><MaterialCommunityIcons name="package-variant-closed" size={48} color={colors.muted}/><Text style={typography.body}>No encontramos productos. Prueba otros filtros.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label} ({group.length})</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
     </>}
     <ActionButton title="Nuevo producto" secondary onPress={() => router.push('/inventory/new')}/>
     <ActionButton title="Volver al inicio" secondary onPress={() => router.replace('/dashboard')}/>
@@ -155,9 +157,10 @@ function DraftForm({ companyId, authenticated }: { companyId: string; authentica
       if (verified.kind === 'denied') { setAccess('denied'); setCanReadCost(false); return; }
       setCanReadCost(verified.canReadCost);
       const result = await createProduct((path, init) => session.requestOnce(path, init), companyId, draft, current, verified.canReadCost);
-      if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); }
+      if (current() && result === 'created') { setLocked(true); setMessage('Producto creado.'); successFeedback('Producto creado'); }
     } catch (error) {
       if (!current()) return;
+      errorFeedback('No se pudo confirmar el resultado.');
       if (error instanceof ApiError && error.status === 400) setMessage('El servidor rechazó los datos. Revísalos.');
       else if (error instanceof ApiError && error.status === 409) setMessage('Ya existe un producto con este código.');
       else if (error instanceof ApiError && [401, 403, 404].includes(error.status) || error instanceof SessionEnded) { setLocked(true); setMessage('Sesión, permiso o empresa no disponibles. Vuelve a iniciar sesión o consulta al administrador.'); }

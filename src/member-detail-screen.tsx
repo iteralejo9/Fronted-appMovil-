@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { session } from './api';
-import { ActionButton, Card, Screen, typography } from './components';
+import { ActionButton, Card, Screen, SkeletonList, typography } from './components';
 import { useSession } from './context';
 import { colors } from './design';
 import { loadMemberDetail, type MemberDetail } from './member-detail';
@@ -75,7 +75,7 @@ export function MemberDetailScreen() {
         <Card>
           <Text accessibilityRole="header" style={typography.section}>Administrar áreas · Vista previa</Text>
           <Text style={typography.body}>La selección múltiple y el guardado aún no están disponibles. No se realizarán cambios.</Text>
-          {!currentPreview || currentPreview.kind === 'loading' ? <><ActivityIndicator color={colors.tealButton} accessibilityLabel="Cargando áreas disponibles"/><Text style={typography.muted}>Cargando áreas disponibles…</Text></> :
+          {!currentPreview || currentPreview.kind === 'loading' ? <SkeletonList label="Cargando áreas disponibles"/> :
             currentPreview.kind === 'ready' ? currentPreview.areas.length === 0 ? <Text style={typography.muted}>No hay áreas disponibles en esta empresa.</Text> :
               currentPreview.areas.map(area => <View key={area.id} accessible accessibilityRole="checkbox"
                 accessibilityLabel={`${area.name}, ${area.status === 'ACTIVE' ? 'activa' : 'desactivada'}, ${area.assigned ? 'asignada' : 'no asignada'}`}
