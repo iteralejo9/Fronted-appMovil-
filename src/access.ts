@@ -10,6 +10,13 @@ export function parseAccess(value: unknown, companyId: string): Access {
 }
 export const has = (a: Access, permission: string) => a.permissions.includes(permission);
 export const hasArea = (a: Access, permission: string, area: string) => has(a, permission) || a.areas.some(x => x.systemKey === area && x.permissions.includes(permission));
+/**
+ * ¿Puede avanzar (Empezar → Listo) una comanda de esta área? Igual que el servidor: workorders.update en la
+ * empresa o en el área; Mostrador (workorders.counter.update) sólo las de MOSTRADOR. El servidor responde 403 si no.
+ */
+export const canAdvanceWorkOrder = (a: Access, area: string) => hasArea(a, 'workorders.update', area) || (area === 'MOSTRADOR' && has(a, 'workorders.counter.update'));
+/** Quién avanza la comanda que este usuario sólo puede ver. */
+export const workOrderOwner = (area: string) => area === 'VIDRIO' ? 'Bodega de Vidrio' : area === 'ALUMINIO' ? 'Bodega de Aluminio' : 'Mostrador';
 export const modules = (a: Access) => ({
   newOrder: has(a, 'orders.create') && has(a, 'inventory.read'),
   commands: has(a, 'workorders.read') || a.areas.some(x => ['VIDRIO','ALUMINIO','MOSTRADOR'].includes(x.systemKey) && x.permissions.includes('workorders.read')),
