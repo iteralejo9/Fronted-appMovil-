@@ -8,6 +8,7 @@ import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 import { ProductEdit } from './product-edit-screen';
+import { CatalogSearch, ProductCard, catalogCategories, searchCatalog } from './catalog-ui';
 
 const messages: Record<InventoryError, string> = {
   offline: 'No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.',
@@ -65,17 +66,22 @@ function ProductFields({ product: p }: { product: Product }) {
 function InventoryList({ companyId }: { companyId: string }) {
   const { current, retry } = useInventory<Product[]>();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<Category | 'ALL'>('ALL');
+  const [category, setCategory] = useState('ALL');
+  const [color, setColor] = useState('');
+  const [dimension, setDimension] = useState('');
+  const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const kind = current?.kind ?? 'loading';
   const products = current?.value ?? [];
-  const filtered = filterProducts(products, query, category);
+  const filtered = searchCatalog(products, query, category).filter(p => (!color || (p.color ?? '').toLocaleLowerCase().includes(color.trim().toLocaleLowerCase())) && (!dimension || [p.thicknessMm, p.lengthMm].some(v => v != null && formatInventoryCm(v).includes(dimension.trim()))) && (status === 'ALL' || p.status === status));
   return <>
     {kind !== 'ready' ? <Status kind={kind} retry={retry}/> : <>
-      <TextInput accessibilityLabel="Buscar por nombre o código" placeholder="Buscar por nombre o código" value={query} onChangeText={setQuery} style={inputStyle}/>
-      <Text accessibilityRole="header" style={typography.section}>Categorías</Text>
-      {(['ALL', ...Object.keys(categories)] as (Category | 'ALL')[]).map(key => <ActionButton key={key} title={`${category === key ? '✓ ' : ''}${key === 'ALL' ? 'Todas' : categories[key]}`} secondary={category !== key} onPress={() => setCategory(key)}/>)}
-      {(query !== '' || category !== 'ALL') && <ActionButton title="Limpiar filtros" secondary onPress={() => { const filters = clearInventoryFilters(); setQuery(filters.query); setCategory(filters.category); }}/>}
-      {products.length === 0 ? <Card><Text style={typography.section}>Catálogo vacío</Text><Text style={typography.body}>Esta empresa aún no tiene productos.</Text></Card> : filtered.length === 0 ? <Card><Text style={typography.body}>No hay productos que coincidan con los filtros.</Text></Card> : filtered.map(p => <Card key={p.id}><Text accessibilityRole="header" style={typography.section}>{p.name}</Text><ProductFields product={p}/><ActionButton title={`Ver detalle de ${p.name}`} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/></Card>)}
+      <CatalogSearch query={query} setQuery={setQuery} category={category} setCategory={setCategory} products={products}/>
+      <Text style={typography.section}>Filtros</Text>
+      <Text style={typography.body}>Color</Text><TextInput accessibilityLabel="Filtrar por color" value={color} onChangeText={setColor} style={inputStyle}/>
+      <Text style={typography.body}>Espesor o largo (cm)</Text><TextInput accessibilityLabel="Filtrar por espesor o largo en centímetros" value={dimension} onChangeText={setDimension} keyboardType="decimal-pad" style={inputStyle}/>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{([['ALL', 'Todos'], ['ACTIVE', 'Activos'], ['INACTIVE', 'Inactivos']] as const).map(([key, label]) => <View key={key} style={{ flexGrow: 1 }}><ActionButton title={label} secondary={status !== key} onPress={() => setStatus(key)}/></View>)}</View>
+      {(query || color || dimension || category !== 'ALL' || status !== 'ALL') ? <ActionButton title="Limpiar filtros" secondary onPress={() => { setQuery(''); setCategory('ALL'); setColor(''); setDimension(''); setStatus('ALL'); }}/> : null}
+      {filtered.length === 0 ? <Card><Text style={typography.body}>No hay productos para mostrar.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label}</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
     </>}
     <ActionButton title="Nuevo producto" secondary onPress={() => router.push('/inventory/new')}/>
     <ActionButton title="Volver al inicio" secondary onPress={() => router.replace('/dashboard')}/>
