@@ -9,18 +9,25 @@ export class Session {
   private access: string | null = null;
   private generation = 0;
   private rotating: Promise<string | null> | null = null;
-  private loggingOut: Promise<{local: boolean; remote: boolean}> | null = null;
+  private loggingOut: Promise<void> | null = null;
+  private logoutResult: Promise<{local: boolean; remote: boolean}> | null = null;
   private loggingIn: Promise<void> | null = null;
   private refreshCandidate: string | null = null;
   private storageQueue: Promise<void> = Promise.resolve();
   private storageUnavailable = false;
   private storage<T>(operation: () => Promise<T>, generation?: number): Promise<T> {
     if (this.storageUnavailable) return Promise.reject(new StorageError());
-    const task = this.storageQueue.then(async () => { if (this.storageUnavailable) throw new StorageError(); if (generation !== undefined && generation !== this.generation) throw new SessionEnded(); return operation(); });
+    let timedOut = false;
+    // Una operación cuyo plazo venció ya se informó como fallida: nunca se ejecuta después.
+    const task = this.storageQueue.then(async () => { if (timedOut) throw new StorageError(); if (generation !== undefined && generation !== this.generation) throw new SessionEnded(); return operation(); });
     // Mantener la cola ligada a la operación nativa real; nunca iniciar una escritura nueva tras un timeout ambiguo.
-    this.storageQueue = task.then(() => undefined, () => undefined);
+    this.storageQueue = task.then(() => undefined, () => undefined).then(() => {
+      // La operación lenta terminó de verdad: la cola vuelve a estar libre y en orden, así que el almacenamiento
+      // se puede usar de nuevo sin reiniciar la app. Si nunca termina, sigue bloqueado.
+      if (timedOut) this.storageUnavailable = false;
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { this.storageUnavailable = true; reject(new StorageError()); }, this.timeoutMs); });
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { timedOut = true; this.storageUnavailable = true; reject(new StorageError()); }, this.timeoutMs); });
     return Promise.race([task, timeout]).finally(() => { if (timer) clearTimeout(timer); });
   }
   private base: string; private store: Store; private fetcher: typeof fetch; private timeoutMs: number;
@@ -124,23 +131,37 @@ export class Session {
     if (generation !== this.generation) throw new SessionEnded();
     return result;
   }
+  /**
+   * Cierra la sesión en dos fases. La local deja la app sin credenciales y es lo único que espera un
+   * nuevo inicio de sesión. La revocación en el servidor sigue después, con su propio plazo y sin bloquear;
+   * usa el token capturado, así que no puede tocar la sesión de otra cuenta.
+   * La promesa devuelta termina con ambas fases.
+   */
   logout(): Promise<{local: boolean; remote: boolean}> {
-    if (this.loggingOut) return this.loggingOut;
     ++this.generation; this.access = null;
+    if (this.loggingOut && this.logoutResult) return this.logoutResult;
     const pending = this.rotating;
     const pendingLogin = this.loggingIn;
-    const operation = (async () => {
+    const localPhase = (async () => {
       let token: string | null = null; let local = true;
       try { await this.storage(async () => { token = await this.store.get(); await this.store.set(''); }); } catch { local = false; }
       if (pending) { try { await pending; } catch {} }
       if (pendingLogin) { try { await pendingLogin; } catch {} }
       token = this.refreshCandidate || token; this.refreshCandidate = null;
       try { await this.storage(() => this.store.set('')); } catch { local = false; }
-      if (token) { try { await this.post('/auth/logout', { refreshToken: token }); } catch { return {local,remote:false}; } }
-      return {local,remote:!!token};
+      return { local, token: token as string | null };
     })();
-    this.loggingOut = operation;
-    void operation.finally(() => { if (this.loggingOut === operation) this.loggingOut = null; });
-    return operation;
+    const result = localPhase.then(async ({ local, token }) => {
+      if (!token) return { local, remote: false };
+      try { await this.post('/auth/logout', { refreshToken: token }); return { local, remote: true }; } catch { return { local, remote: false }; }
+    });
+    const cleared = localPhase.then(() => undefined);
+    this.loggingOut = cleared; this.logoutResult = result;
+    void cleared.finally(() => { if (this.loggingOut === cleared) this.loggingOut = null; });
+    return result;
   }
+  /** Termina cuando la fase local del último cierre de sesión acabó (no espera al servidor). */
+  whenLoggedOutLocally(): Promise<void> { return this.loggingOut ?? Promise.resolve(); }
+  /** Hay credenciales en memoria (para comprobaciones; nunca expone el token). */
+  get hasAccess() { return this.access !== null; }
 }
