@@ -23,3 +23,16 @@ test('vidrio: sólo el corte a medida pregunta «¿Sobró algo aprovechable?»',
   assert.equal(hasCustomGlassCuts([{ glass: { saleMode: 'MEDIA_PLANCHA' } }, { glass: { saleMode: 'CORTE_A_MEDIDA' } }]), true);
   assert.equal(hasCustomGlassCuts([{ glass: null }]), true, 'líneas antiguas sin forma de venta = corte a medida');
 });
+
+test('vidrio a medida: sobrantes calculados por el servidor; lo pequeño se desecha; sólo se pregunta si no se pudo calcular', async () => {
+  const { discardedGlass, needsManualGlass } = await import('../src/offcuts.ts');
+  const data = { area: 'VIDRIO', suggestions: [], glassUncalculated: 0,
+    glassSuggestions: [{ productId: 'g', code: 'V', name: 'Vidrio claro 4 mm', widthMm: 2300, heightMm: 2134, note: 'Calculado…' }, { productId: 'g', code: 'V', name: 'Vidrio claro 4 mm', widthMm: 1000, heightMm: 1634, note: 'Calculado…' }],
+    glassDiscarded: [{ productId: 'g', name: 'Vidrio claro 4 mm', widthMm: 300, heightMm: 2134 }] };
+  assert.deepEqual(suggestionQueue(data).map(s => [s.widthMm, s.heightMm]), [[2300, 2134], [1000, 1634]]);
+  assert.deepEqual(discardedGlass(data).map(d => d.widthMm), [300]);
+  const custom = [{ glass: { saleMode: 'CORTE_A_MEDIDA' } }];
+  assert.equal(needsManualGlass(data, custom), false);
+  assert.equal(needsManualGlass({ glassUncalculated: 1 }, custom), true);
+  assert.equal(needsManualGlass({}, custom), true, 'servidor anterior: se pregunta como antes');
+});
