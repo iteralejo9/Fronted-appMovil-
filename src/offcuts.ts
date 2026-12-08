@@ -50,7 +50,7 @@ export function hasAmbiguousRegistered(registered: unknown[]): boolean {
 }
 
 /** Sobrante calculado por el servidor: aluminio (largo) o la otra mitad de una media plancha de vidrio. */
-export type OffcutSuggestion = { productId: string; code: string; name: string; lengthMm?: number; widthMm?: number; heightMm?: number };
+export type OffcutSuggestion = { productId: string; code: string; name: string; lengthMm?: number; widthMm?: number; heightMm?: number; note?: string };
 const positive = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0;
 /**
  * Cola de sobrantes ya calculados para la hoja: en aluminio `suggestions`; en vidrio `glassSuggestions`
@@ -68,3 +68,15 @@ export function hasCustomGlassCuts(lines: { glass?: { saleMode: string } | null 
 }
 /** Milímetros a texto en cm para un campo editable: 1600 → "160", 2134 → "213.4". */
 export const mmToCmText = (mm: number) => String(mm / 10);
+
+/** Sobrantes de vidrio por debajo del mínimo (50 × 50 cm por defecto): se desechan, no se proponen. */
+export function discardedGlass(data: { glassDiscarded?: unknown }): { name: string; widthMm: number; heightMm: number }[] {
+  return Array.isArray(data.glassDiscarded) ? data.glassDiscarded.filter((d: any) => d && typeof d.name === 'string' && positive(d.widthMm) && positive(d.heightMm)) : [];
+}
+/**
+ * ¿Hay que preguntar «¿Sobró algo aprovechable?»? Sólo si el servidor no pudo calcular algún corte
+ * (sin medidas de plancha o no cabe en una). Con un servidor anterior (sin el campo), si hay cortes a medida.
+ */
+export function needsManualGlass(data: { glassUncalculated?: unknown }, lines: { glass?: { saleMode: string } | null }[]): boolean {
+  return typeof data.glassUncalculated === 'number' ? data.glassUncalculated > 0 : hasCustomGlassCuts(lines);
+}
