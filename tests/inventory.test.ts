@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, productBody, canManageProducts, createProduct, cmToMm, formatInventoryCm, productColors, type Product } from '../src/inventory.ts';
+import { classifyInventoryError, clearInventoryFilters, emptyDraft, filterProducts, loadProduct, loadProducts, validateDraft, productBody, canManageProducts, createProduct, cmToMm, formatInventoryCm, formatThicknessMm, parseThicknessMm, matchesDimensions, productColors, type Product } from '../src/inventory.ts';
 import { ApiError, NetworkError, SessionEnded } from '../src/session.ts';
 
 // In-memory test fixtures only; no records are written to any database.
@@ -127,8 +127,31 @@ test('centímetros y grosor conservan precisión del contrato', () => {
   assert.equal(formatInventoryCm(1205), '120,5 cm');
   assert.ok(productColors.GLASS.includes('Esmerilado/Satinado'));
   assert.ok(productColors.ALUMINUM.includes('Madera claro'));
-  const draft = { ...emptyDraft(), code: 'V', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1', widthMm: '120,5', thicknessMm: '0,3', color: 'Otro color' };
+  const draft = { ...emptyDraft(), code: 'V', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1', widthMm: '120,5', thicknessMm: '3', color: 'Otro color' };
   assert.equal(productBody(draft).widthMm, 1205); assert.equal(productBody(draft).thicknessMm, '3.000'); assert.equal(productBody(draft).color, 'Otro color');
+});
+
+test('espesor en milímetros: precisión, creación y filtros separados', () => {
+  const base = { ...emptyDraft(), code: 'V', name: 'Vidrio', category: 'GLASS', unit: 'UNIT', salePrice: '1', widthMm: '120,5' };
+  for (const [input, expected] of [['4', '4.000'], ['6', '6.000'], ['6,38', '6.380'], ['6.38', '6.380'], ['0,001', '0.001'], ['9999999,999', '9999999.999']]) {
+    assert.equal(parseThicknessMm(input), expected);
+    assert.equal(productBody({ ...base, thicknessMm: input }).thicknessMm, expected);
+  }
+  for (const input of ['0', '0,000', '6,1234', '-1', '1e2', '10000000', '6,3.2']) assert.equal(parseThicknessMm(input), null);
+  assert.equal(formatThicknessMm('6.380'), '6,38 mm');
+  const p = { ...product, thicknessMm: '6.380', lengthMm: 1205 };
+  assert.equal(matchesDimensions(p, '6.38', '120,5'), true);
+  assert.equal(matchesDimensions(p, '6,380', '120.500'), true);
+  assert.equal(matchesDimensions(p, '6.380', '120,500'), true);
+  assert.equal(matchesDimensions(p, '120,5', ''), false);
+  assert.equal(matchesDimensions(p, '', '6,38'), false);
+  assert.equal(matchesDimensions({ ...p, thicknessMm: '16.000', lengthMm: 160 }, '6', ''), false);
+  assert.equal(matchesDimensions({ ...p, thicknessMm: '16.000', lengthMm: 160 }, '', '6'), false);
+  for (const input of ['6,3800', '6,3.8', '0', '-1']) assert.equal(matchesDimensions(p, input, ''), false);
+  for (const input of ['120,51', '120,5.0', '0', '-1']) assert.equal(matchesDimensions(p, '', input), false);
+  assert.equal(matchesDimensions(p, '', ''), true);
+  assert.equal(matchesDimensions({ ...p, thicknessMm: null, lengthMm: null }, '6', ''), false);
+  assert.equal(matchesDimensions({ ...p, thicknessMm: null, lengthMm: null }, '', '120'), false);
 });
 
 test('TOOL y costo opcional: payload nunca envía moneda ni costo sin permiso', async () => {

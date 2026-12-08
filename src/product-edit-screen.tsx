@@ -76,7 +76,7 @@ export function ProductEdit({ product, onClose, onSaved }: { product: Product; o
   const fields: { key: keyof EditDraft; label: string; numeric?: boolean }[] = [
     { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: 'Precio de venta', numeric: true },
     ...(permission?.cost && Object.hasOwn(product, 'costPrice') ? [{ key: 'costPrice' as const, label: 'Costo opcional', numeric: true }] : []),
-    { key: 'thicknessMm', label: 'Grosor (cm)', numeric: true }, { key: 'widthMm', label: 'Ancho (cm)', numeric: true }, { key: 'heightMm', label: 'Alto (cm)', numeric: true }, { key: 'lengthMm', label: 'Largo (cm)', numeric: true },
+    { key: 'thicknessMm', label: 'Grosor (mm)', numeric: true }, { key: 'widthMm', label: 'Ancho (cm)', numeric: true }, { key: 'heightMm', label: 'Alto (cm)', numeric: true }, { key: 'lengthMm', label: 'Largo (cm)', numeric: true },
     { key: 'finish', label: 'Acabado' }, { key: 'profileType', label: 'Tipo de perfil' },
   ];
   return <><Card><Text accessibilityRole="header" style={typography.section}>Editar producto</Text>

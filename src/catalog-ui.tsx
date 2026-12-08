@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Card, typography } from './components';
 import { colors, productSwatches, radius, space } from './design';
-import { formatInventoryCm } from './inventory';
+import { formatInventoryCm, formatThicknessMm } from './inventory';
 import { touchFeedback } from './feedback';
 export { searchCatalog } from './catalog-search';
 
@@ -14,6 +14,6 @@ export function CatalogSearch({ query, setQuery, category, setCategory, products
 }
 export function ProductCard({ product: p, onPress, selectedCount }: { product: CatalogItem; onPress: () => void; selectedCount?: number }) {
   const unit = p.aluminumChargeMode === 'BARRA_COMPLETA' && p.unit === 'UNIT' ? '/ barra' : ({ SQUARE_METER: '/ m²', METER: '/ m', UNIT: 'c/u', KILOGRAM: '/ kg', LITER: '/ l' } as Record<string, string>)[p.unit] ?? '';
-  const chips = [p.color, p.thicknessMm != null ? `Espesor ${formatInventoryCm(p.thicknessMm)}` : null, p.lengthMm != null ? `Barra ${formatInventoryCm(p.lengthMm)}` : null, p.aluminumChargeMode === 'BARRA_COMPLETA' ? 'Barra completa' : p.aluminumChargeMode === 'POR_METRO' ? 'Por metro' : null, p.status === 'INACTIVE' ? 'Inactivo' : null].filter(Boolean);
+  const chips = [p.color, p.thicknessMm != null ? `Espesor ${formatThicknessMm(p.thicknessMm)}` : null, p.lengthMm != null ? `Barra ${formatInventoryCm(p.lengthMm)}` : null, p.aluminumChargeMode === 'BARRA_COMPLETA' ? 'Barra completa' : p.aluminumChargeMode === 'POR_METRO' ? 'Por metro' : null, p.status === 'INACTIVE' ? 'Inactivo' : null].filter(Boolean);
   return <Pressable accessibilityRole="button" accessibilityState={{selected:!!selectedCount}} accessibilityLabel={`${p.name}, ${p.code}${selectedCount ? `, ${selectedCount} agregados` : ''}`} onPress={() => { touchFeedback(); onPress(); }} style={({ pressed }) => pressed ? { opacity: 0.8, transform: [{ scale: 0.97 }] } : undefined}><Card style={selectedCount ? {borderColor:colors.tealButton,backgroundColor:colors.tealLight} : undefined}><View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.md }}><View style={{ flexGrow: 1, flexShrink: 1 }}><Text style={typography.section}>{p.name}</Text><Text style={typography.muted}>{p.code}</Text></View>{selectedCount ? <Text style={typography.section}>✓ {selectedCount}</Text> : null}{p.salePrice != null && <Text style={[typography.body, { fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{new Intl.NumberFormat('es-EC', { style: 'currency', currency: p.currency ?? 'USD' }).format(Number(p.salePrice))} {unit}</Text>}</View><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{chips.map((chip, i) => <View key={i} style={{ backgroundColor: colors.tealLight, borderRadius: radius.small, padding: space.sm, flexDirection:'row', alignItems:'center', gap:space.sm }}>{chip===p.color && p.color && productSwatches[p.color.toLocaleLowerCase()] ? <View accessibilityElementsHidden style={{width:space.lg,height:space.lg,borderRadius:radius.circle,borderWidth:1,borderColor:colors.muted,backgroundColor:productSwatches[p.color.toLocaleLowerCase()]}}/> : null}<Text style={typography.muted}>{chip}</Text></View>)}</View></Card></Pressable>;
 }

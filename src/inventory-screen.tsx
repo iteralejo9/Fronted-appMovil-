@@ -5,7 +5,7 @@ import { session } from './api';
 import { ActionButton, Card, Screen, SkeletonList, typography } from './components';
 import { useSession } from './context';
 import { colors, radius, space } from './design';
-import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, draftFieldError, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
+import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, formatThicknessMm, matchesDimensions, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, draftFieldError, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
 import { ProductEdit } from './product-edit-screen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -56,7 +56,7 @@ function ProductFields({ product: p }: { product: Product }) {
     <Text style={typography.body}>Precio: {money(p.salePrice, p.currency)}</Text>
     {p.costPrice != null && <Text style={typography.body}>Costo: {money(p.costPrice, p.currency)}</Text>}
     <Text style={typography.muted}>Estado: {p.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}</Text>
-    {p.thicknessMm !== null && <Text style={typography.body}>Grosor: {formatInventoryCm(p.thicknessMm)}</Text>}
+    {p.thicknessMm !== null && <Text style={typography.body}>Grosor: {formatThicknessMm(p.thicknessMm)}</Text>}
     {p.widthMm !== null && <Text style={typography.body}>Ancho: {formatInventoryCm(p.widthMm)}</Text>}
     {p.heightMm !== null && <Text style={typography.body}>Alto: {formatInventoryCm(p.heightMm)}</Text>}
     {p.lengthMm !== null && <Text style={typography.body}>Largo: {formatInventoryCm(p.lengthMm)}</Text>}
@@ -70,19 +70,22 @@ function InventoryList({ companyId }: { companyId: string }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('ALL');
   const [color, setColor] = useState('');
-  const [dimension, setDimension] = useState('');
+  const [thickness, setThickness] = useState('');
+  const [length, setLength] = useState('');
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const kind = current?.kind ?? 'loading';
   const products = current?.value ?? [];
-  const filtered = searchCatalog(products, query, category).filter(p => (!color || (p.color ?? '').toLocaleLowerCase().includes(color.trim().toLocaleLowerCase())) && (!dimension || [p.thicknessMm, p.lengthMm].some(v => v != null && formatInventoryCm(v).includes(dimension.trim()))) && (status === 'ALL' || p.status === status));
+  const filtered = searchCatalog(products, query, category).filter(p => (!color || (p.color ?? '').toLocaleLowerCase().includes(color.trim().toLocaleLowerCase())) && matchesDimensions(p, thickness, length) && (status === 'ALL' || p.status === status));
   return <>
     {kind !== 'ready' ? <Status kind={kind} retry={retry}/> : <>
       <CatalogSearch query={query} setQuery={setQuery} category={category} setCategory={setCategory} products={products}/>
       <Text style={typography.section}>Filtros</Text>
+      <Text style={typography.muted}>Las medidas buscan valores exactos.</Text>
       <Text style={typography.body}>Color</Text><TextInput accessibilityLabel="Filtrar por color" value={color} onChangeText={setColor} style={inputStyle}/>
-      <Text style={typography.body}>Espesor o largo (cm)</Text><TextInput accessibilityLabel="Filtrar por espesor o largo en centímetros" value={dimension} onChangeText={setDimension} keyboardType="decimal-pad" style={inputStyle}/>
+      <Text style={typography.body}>Espesor (mm)</Text><TextInput accessibilityLabel="Filtrar por espesor en milímetros" value={thickness} onChangeText={setThickness} keyboardType="decimal-pad" style={inputStyle}/>
+      <Text style={typography.body}>Largo (cm)</Text><TextInput accessibilityLabel="Filtrar por largo en centímetros" value={length} onChangeText={setLength} keyboardType="decimal-pad" style={inputStyle}/>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{([['ALL', 'Todos'], ['ACTIVE', 'Activos'], ['INACTIVE', 'Inactivos']] as const).map(([key, label]) => <View key={key} style={{ flexGrow: 1 }}><ActionButton title={label} secondary={status !== key} onPress={() => setStatus(key)}/></View>)}</View>
-      {(query || color || dimension || category !== 'ALL' || status !== 'ALL') ? <ActionButton title="Limpiar filtros" secondary onPress={() => { setQuery(''); setCategory('ALL'); setColor(''); setDimension(''); setStatus('ALL'); }}/> : null}
+      {(query || color || thickness || length || category !== 'ALL' || status !== 'ALL') ? <ActionButton title="Limpiar filtros" secondary onPress={() => { setQuery(''); setCategory('ALL'); setColor(''); setThickness(''); setLength(''); setStatus('ALL'); }}/> : null}
       {filtered.length === 0 ? <Card><MaterialCommunityIcons name="package-variant-closed" size={48} color={colors.muted}/><Text style={typography.body}>No encontramos productos. Prueba otros filtros.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label} ({group.length})</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
     </>}
     <ActionButton title="Nuevo producto" secondary onPress={() => router.push('/inventory/new')}/>
@@ -118,7 +121,7 @@ export function ProductDetailScreen() {
 
 const fields: { key: keyof ProductDraft; label: string }[] = [
   { key: 'code', label: 'Código' }, { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: 'Precio de venta (decimal)' },
-  { key: 'thicknessMm', label: 'Grosor opcional (cm)' }, { key: 'widthMm', label: 'Ancho opcional (cm)' }, { key: 'heightMm', label: 'Alto opcional (cm)' },
+  { key: 'thicknessMm', label: 'Grosor opcional (mm)' }, { key: 'widthMm', label: 'Ancho opcional (cm)' }, { key: 'heightMm', label: 'Alto opcional (cm)' },
   { key: 'finish', label: 'Acabado opcional' }, { key: 'profileType', label: 'Tipo de perfil opcional' },
 ];
 function DraftForm({ companyId, authenticated }: { companyId: string; authenticated: boolean }) {

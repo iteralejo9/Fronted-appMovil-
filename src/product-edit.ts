@@ -1,10 +1,10 @@
 import { ApiError } from './session.ts';
-import { cmToMm, positivePrice, type Product } from './inventory.ts';
+import { cmToMm, parseThicknessMm, positivePrice, type Product } from './inventory.ts';
 
 export type EditDraft = { name: string; salePrice: string; costPrice: string; status: Product['status']; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string; aluminumChargeMode: string };
 const cm = (value: number | string | null) => value === null ? '' : String(Number(value) / 10);
 export function editDraft(p: Product): EditDraft {
-  return { name: p.name, salePrice: p.salePrice, costPrice: p.costPrice ?? '', status: p.status, thicknessMm: cm(p.thicknessMm), widthMm: cm(p.widthMm), heightMm: cm(p.heightMm), lengthMm: cm(p.lengthMm), color: p.color ?? '', finish: p.finish ?? '', profileType: p.profileType ?? '', aluminumChargeMode: p.aluminumChargeMode ?? '' };
+  return { name: p.name, salePrice: p.salePrice, costPrice: p.costPrice ?? '', status: p.status, thicknessMm: p.thicknessMm === null ? '' : String(Number(p.thicknessMm)).replace('.', ','), widthMm: cm(p.widthMm), heightMm: cm(p.heightMm), lengthMm: cm(p.lengthMm), color: p.color ?? '', finish: p.finish ?? '', profileType: p.profileType ?? '', aluminumChargeMode: p.aluminumChargeMode ?? '' };
 }
 export function editBody(p: Product, draft: EditDraft, costAllowed: boolean): Record<string, string | number | null> {
   const original = editDraft(p), body: Record<string, string | number | null> = {};
@@ -20,8 +20,8 @@ export function editBody(p: Product, draft: EditDraft, costAllowed: boolean): Re
   for (const key of ['thicknessMm', 'widthMm', 'heightMm', 'lengthMm'] as const) {
     if (draft[key] === original[key]) continue;
     if (!draft[key].trim()) { if (key === 'lengthMm' && p.category === 'ALUMINUM') throw Error('El largo de barra es obligatorio.'); body[key] = null; continue; }
-    const v = cmToMm(draft[key], key === 'thicknessMm');
-    if (!v) throw Error('Revisa las medidas en centímetros.');
+    const v = key === 'thicknessMm' ? parseThicknessMm(draft[key]) : cmToMm(draft[key]);
+    if (!v) throw Error(key === 'thicknessMm' ? 'Indica milímetros positivos con hasta tres decimales.' : 'Revisa las medidas en centímetros.');
     body[key] = key === 'thicknessMm' ? v : Number(v);
   }
   for (const key of ['color', 'finish', 'profileType'] as const) {

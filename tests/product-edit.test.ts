@@ -5,6 +5,17 @@ import { ApiError } from '../src/session.ts';
 import type { Product } from '../src/inventory.ts';
 
 const product: Product = { id: 'p', companyId: 'a', name: 'Cristal', code: 'A', category: 'GLASS', unit: 'UNIT', status: 'ACTIVE', salePrice: '10.0000', currency: 'USD', thicknessMm: '4.000', widthMm: 1200, heightMm: null, lengthMm: null, color: 'Claro', finish: null, profileType: null, createdAt: '', updatedAt: '' };
+test('editar espesor conserva precisión histórica y no altera campos ajenos', () => {
+  for (const value of ['4.000', '6.000', '6.380', '0.001']) {
+    const p = { ...product, thicknessMm: value }; const d = editDraft(p);
+    assert.deepEqual(editBody(p, d, false), {});
+    d.name = 'Otro'; assert.deepEqual(editBody(p, d, false), { name: 'Otro' });
+  }
+  const d = editDraft(product); assert.equal(d.thicknessMm, '4');
+  d.thicknessMm = '6,38'; assert.deepEqual(editBody(product, d, false), { thicknessMm: '6.380' });
+  d.thicknessMm = '6.1234'; assert.ok(editFieldError(product, d, 'thicknessMm', false));
+  d.thicknessMm = ''; assert.deepEqual(editBody(product, d, false), { thicknessMm: null });
+});
 test('cero histórico intacto permite editar otros campos, no permite nuevos ceros', () => {
   const p = { ...product, salePrice: '0.0000', costPrice: '0.0000' }; const d = editDraft(p);
   d.name = '123'; assert.deepEqual(editBody(p, d, true), { name: '123' });
