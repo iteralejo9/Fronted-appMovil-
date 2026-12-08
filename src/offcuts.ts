@@ -48,3 +48,23 @@ export function pendingForWorkOrder(path: string, company: string, workOrder: st
 export function hasAmbiguousRegistered(registered: unknown[]): boolean {
   return registered.length > 0;
 }
+
+/** Sobrante calculado por el servidor: aluminio (largo) o la otra mitad de una media plancha de vidrio. */
+export type OffcutSuggestion = { productId: string; code: string; name: string; lengthMm?: number; widthMm?: number; heightMm?: number };
+const positive = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0;
+/**
+ * Cola de sobrantes ya calculados para la hoja: en aluminio `suggestions`; en vidrio `glassSuggestions`
+ * (media plancha). Los que no traen medidas válidas se ignoran.
+ */
+export function suggestionQueue(data: { area: string; suggestions?: unknown; glassSuggestions?: unknown }): OffcutSuggestion[] {
+  const list = data.area === 'ALUMINIO' ? data.suggestions : data.glassSuggestions;
+  if (!Array.isArray(list)) return [];
+  return list.filter((s: any) => s && typeof s.productId === 'string' && typeof s.name === 'string' &&
+    (data.area === 'ALUMINIO' ? positive(s.lengthMm) : positive(s.widthMm) && positive(s.heightMm)));
+}
+/** ¿La comanda de vidrio tiene cortes a medida? Sólo entonces se pregunta «¿Sobró algo aprovechable?». */
+export function hasCustomGlassCuts(lines: { glass?: { saleMode: string } | null }[]): boolean {
+  return lines.some(l => !l.glass || l.glass.saleMode === 'CORTE_A_MEDIDA');
+}
+/** Milímetros a texto en cm para un campo editable: 1600 → "160", 2134 → "213.4". */
+export const mmToCmText = (mm: number) => String(mm / 10);
