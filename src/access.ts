@@ -21,7 +21,7 @@ export const modules = (a: Access) => ({
   newOrder: has(a, 'orders.create') && has(a, 'inventory.read'),
   commands: has(a, 'workorders.read') || a.areas.some(x => ['VIDRIO','ALUMINIO','MOSTRADOR'].includes(x.systemKey) && x.permissions.includes('workorders.read')),
   delivery: ['orders.read','orders.deliver','payments.create'].every(p => has(a,p)),
-  inventory: has(a, 'inventory.read'), areas: has(a, 'areas.read'), team: has(a, 'members.read'),
+  inventory: has(a, 'inventory.read') || has(a, 'offcuts.read') || a.areas.some(x => ['VIDRIO','ALUMINIO'].includes(x.systemKey) && x.permissions.includes('offcuts.read')), areas: has(a, 'areas.read'), team: has(a, 'members.read'),
 });
 
 export type Route = '/new-order' | '/commands' | '/delivery' | '/inventory' | '/areas' | '/team';

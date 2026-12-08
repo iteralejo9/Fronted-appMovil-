@@ -7,6 +7,7 @@ import { useSession } from './context';
 import { colors, radius, space } from './design';
 import { categories, units, aluminumChargeModes, productColors, formatInventoryCm, formatThicknessMm, matchesDimensions, classifyInventoryError, clearInventoryFilters, filterProducts, loadProduct, loadProducts, emptyDraft, validateDraft, draftFieldError, canManageProducts, createProduct, type Category, type InventoryError, type Product, type ProductDraft } from './inventory';
 import { ApiError, SessionEnded } from './session';
+import { OffcutsList } from './offcuts-list-screen';
 import { ProductEdit } from './product-edit-screen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { errorFeedback, successFeedback } from './feedback';
