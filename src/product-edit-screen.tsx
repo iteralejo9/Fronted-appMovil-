@@ -6,7 +6,7 @@ import { session } from './api';
 import { currentContextRevision } from './context';
 import { ActionButton, Card, typography } from './components';
 import { colors, radius, space } from './design';
-import { aluminumChargeModes, productColors, productValid, type Product } from './inventory';
+import { aluminumChargeModes, productColors, productValid, units, type Product } from './inventory';
 import { editBody, editDraft, editFieldError, submitEdit, type EditDraft } from './product-edit';
 import { ApiError } from './session';
 import { errorFeedback, successFeedback } from './feedback';
@@ -55,7 +55,7 @@ export function ProductEdit({ product, onClose, onSaved }: { product: Product; o
       const key = `product-edit.${product.companyId}.${product.id}`;
       const result = await submitEdit(store, key, async () => {
         const response = await session.requestOnce(`/companies/${encodeURIComponent(product.companyId)}/products/${encodeURIComponent(product.id)}`, { method: 'PATCH', body: JSON.stringify(body) });
-        if (!productValid(response, product.companyId) || response.id !== product.id || (response.category === 'ALUMINUM' && response.aluminumChargeMode !== 'POR_METRO' && response.aluminumChargeMode !== 'BARRA_COMPLETA')) throw Error('Respuesta inválida');
+        if (!productValid(response, product.companyId) || response.id !== product.id || (response.category === 'ALUMINUM' && (!response.aluminumChargeMode || !Object.hasOwn(aluminumChargeModes, response.aluminumChargeMode)))) throw Error('Respuesta inválida');
       }, current);
       if (!current()) return;
       if (result === 'done') { successFeedback('Producto actualizado'); onSaved(); }
@@ -74,7 +74,8 @@ export function ProductEdit({ product, onClose, onSaved }: { product: Product; o
     } finally { sending.current = false; if (current()) setBusy(false); }
   };
   const fields: { key: keyof EditDraft; label: string; numeric?: boolean }[] = [
-    { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: 'Precio de venta', numeric: true },
+    { key: 'name', label: 'Nombre' }, { key: 'salePrice', label: `Precio de venta por ${product.unit === 'UNIT' && draft.aluminumChargeMode === 'POR_PIEZA' ? 'pieza' : product.unit === 'UNIT' && draft.aluminumChargeMode === 'BARRA_COMPLETA' ? 'barra' : units[product.unit].toLocaleLowerCase()}`, numeric: true },
+    ...(product.category === 'GLASS' ? [{ key: 'sheetPrice' as const, label: 'Precio de plancha opcional', numeric: true }] : []),
     ...(permission?.cost && Object.hasOwn(product, 'costPrice') ? [{ key: 'costPrice' as const, label: 'Costo opcional', numeric: true }] : []),
     { key: 'thicknessMm', label: 'Grosor (mm)', numeric: true }, { key: 'widthMm', label: 'Ancho (cm)', numeric: true }, { key: 'heightMm', label: 'Alto (cm)', numeric: true }, { key: 'lengthMm', label: 'Largo (cm)', numeric: true },
     { key: 'finish', label: 'Acabado' }, { key: 'profileType', label: 'Tipo de perfil' },

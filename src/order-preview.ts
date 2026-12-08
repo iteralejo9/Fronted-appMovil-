@@ -1,7 +1,7 @@
 import { ApiError } from './session.ts';
-import type { Line } from './orders.ts';
+import type { Glass, Line } from './orders.ts';
 
-export type PreviewLine = { position: number; productId: string; areaM2: string | null; lineTotal: string; aluminum: null | { barsNeeded: number; offcutOwner: 'CLIENTE' | 'NEGOCIO'; bars: { cutsMm: number[]; offcutMm: number }[] } };
+export type PreviewLine = { position: number; productId: string; widthMm?: number | null; heightMm?: number | null; areaM2: string | null; unitPrice?: string; lineTotal: string; glass?: Glass | null; aluminum: null | { chargeMode?: 'BARRA_COMPLETA' | 'POR_METRO' | 'POR_PIEZA'; fullPieces?: number; halfPieces?: number; barsNeeded: number; offcutOwner: 'CLIENTE' | 'NEGOCIO'; bars: { cutsMm: number[]; offcutMm: number; usedMm?: number; piece?: 'PIEZA' | 'MEDIA_PIEZA'; paidLengthMm?: number; customerOffcutMm?: number }[] } };
 export type Preview = { currency: string; total: string; lines: PreviewLine[] };
 type Request = (path: string, init: RequestInit) => Promise<unknown>;
 const money = (v: unknown): v is string => typeof v === 'string' && /^\d+\.\d{2}$/.test(v);
@@ -14,9 +14,29 @@ export function parsePreview(value: unknown, submitted: Line[]): Preview {
   for (const line of p.lines) {
     if (!line || !Number.isInteger(line.position) || line.position < 0 || line.position >= submitted.length || seen.has(line.position) || submitted[line.position].productId !== line.productId || !money(line.lineTotal) || !(line.areaM2 === null || typeof line.areaM2 === 'string' && /^\d+\.\d{4}$/.test(line.areaM2))) throw Error('Respuesta inválida');
     seen.add(line.position);
+    if (line.unitPrice !== undefined && (typeof line.unitPrice !== 'string' || !/^\d+\.\d{4}$/.test(line.unitPrice))) throw Error('Respuesta inválida');
+    if ([line.widthMm, line.heightMm].some(v => v !== undefined && v !== null && (!dimension(v) || v === 0))) throw Error('Respuesta inválida');
     if (line.aluminum !== null && (!line.aluminum || !Number.isInteger(line.aluminum.barsNeeded) || line.aluminum.barsNeeded < 1 || !['CLIENTE', 'NEGOCIO'].includes(line.aluminum.offcutOwner) || !Array.isArray(line.aluminum.bars) || line.aluminum.bars.length !== line.aluminum.barsNeeded || line.aluminum.bars.some(b => !b || !dimension(b.offcutMm) || !Array.isArray(b.cutsMm) || !b.cutsMm.every(dimension)))) throw Error('Respuesta inválida');
+    if (line.glass !== undefined && line.glass !== null && (!line.glass || !['CORTE_A_MEDIDA','PLANCHA_COMPLETA','MEDIA_PLANCHA'].includes(line.glass.saleMode))) throw Error('Respuesta inválida');
+    if (line.aluminum) {
+      const a = line.aluminum;
+      if ((a.chargeMode !== undefined && !['BARRA_COMPLETA','POR_METRO','POR_PIEZA'].includes(a.chargeMode)) || (a.fullPieces !== undefined && !dimension(a.fullPieces)) || (a.halfPieces !== undefined && !dimension(a.halfPieces)) || a.bars.some(b => (b.piece !== undefined && !['PIEZA','MEDIA_PIEZA'].includes(b.piece)) || (b.paidLengthMm !== undefined && !dimension(b.paidLengthMm)) || (b.customerOffcutMm !== undefined && !dimension(b.customerOffcutMm)))) throw Error('Respuesta inválida');
+      if (a.chargeMode === 'POR_PIEZA' && a.bars.some(b => !['PIEZA','MEDIA_PIEZA'].includes(b.piece ?? '') || !dimension(b.paidLengthMm) || b.paidLengthMm === 0 || !dimension(b.customerOffcutMm))) throw Error('Respuesta inválida');
+    }
   }
   return p;
+}
+
+/** Sólo dimensiones confirmadas por la vista previa; nunca deducir media plancha. */
+export function previewSheetSize(line?: PreviewLine): { widthMm: number; heightMm: number } | null {
+  return line && typeof line.widthMm === 'number' && line.widthMm > 0 && typeof line.heightMm === 'number' && line.heightMm > 0 ? { widthMm: line.widthMm, heightMm: line.heightMm } : null;
+}
+
+/** No interpretar el retal físico como sobrante pagado si faltan datos de pieza. */
+export function barDisplay(chargeMode: string | undefined, bar: { offcutMm: number; piece?: string; paidLengthMm?: number; customerOffcutMm?: number }) {
+  const isPiece = chargeMode === 'POR_PIEZA' || !!bar.piece;
+  const complete = !isPiece || (!!bar.piece && bar.paidLengthMm !== undefined && bar.customerOffcutMm !== undefined);
+  return { isPiece, complete, remainder: isPiece ? bar.customerOffcutMm : bar.offcutMm };
 }
 
 // Límite conservador compartido por todas las vistas previas de esta instancia de la app.

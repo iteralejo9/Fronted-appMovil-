@@ -16,6 +16,30 @@ test('rechaza datos ajenos, posiciones duplicadas y estructura incorrecta', () =
   assert.throws(() => parsePreview({ ...result, lines: [result.lines[0], result.lines[0]] }, lines));
   assert.throws(() => parsePreview({ ...result, total: 'x' }, lines));
 });
+test('rev 5 conserva valores del servidor y rechaza campos nuevos inválidos',()=>{
+ const submitted=[{productId:'alu',cutsMm:[2000]},{productId:'glass',quantity:'1',glassSale:'MEDIA_PLANCHA' as const}];
+ const value={currency:'USD',total:'75.38',lines:[{position:0,productId:'alu',areaM2:null,lineTotal:'12.00',glass:null,aluminum:{chargeMode:'POR_PIEZA',barsNeeded:1,offcutOwner:'CLIENTE',fullPieces:0,halfPieces:1,bars:[{cutsMm:[2000],usedMm:2000,offcutMm:4000,piece:'MEDIA_PIEZA',paidLengthMm:3000,customerOffcutMm:1000}]}},{position:1,productId:'glass',areaM2:'3.5211',lineTotal:'63.38',aluminum:null,glass:{saleMode:'MEDIA_PLANCHA'}}]};
+ assert.deepEqual(parsePreview(value,submitted),value);
+ assert.throws(()=>parsePreview({...value,lines:[{...value.lines[0],glass:{saleMode:'INVALIDO'}},value.lines[1]]},submitted));
+});
+test('dimensiones de plancha se preservan y se validan sin romper respuestas históricas',()=>{
+ const submitted=[{productId:'glass',quantity:'1',glassSale:'MEDIA_PLANCHA' as const}];
+ const line={position:0,productId:'glass',widthMm:3300,heightMm:2134,areaM2:'3.5211',lineTotal:'63.38',aluminum:null,glass:{saleMode:'MEDIA_PLANCHA'}};
+ const value={currency:'USD',total:'63.38',lines:[line]};
+ assert.equal(parsePreview(value,submitted).lines[0].widthMm,3300);assert.equal(parsePreview(value,submitted).lines[0].heightMm,2134);
+ for(const widthMm of [0,-1,1.5,'3300']) assert.throws(()=>parsePreview({...value,lines:[{...line,widthMm}]},submitted));
+ assert.doesNotThrow(()=>parsePreview(result,lines));
+});
+test('por pieza exige campos del cliente en cada barra sin sustituir el retal total',()=>{
+ const submitted=[{productId:'alu',cutsMm:[6000,2000]}];
+ const bar={cutsMm:[2000],usedMm:2000,offcutMm:4000,piece:'MEDIA_PIEZA',paidLengthMm:3000,customerOffcutMm:1000};
+ const a={chargeMode:'POR_PIEZA',barsNeeded:2,offcutOwner:'CLIENTE',bars:[{...bar,piece:'PIEZA',paidLengthMm:6000,customerOffcutMm:4000},bar]};
+ const value={currency:'USD',total:'36.00',lines:[{position:0,productId:'alu',areaM2:null,lineTotal:'36.00',aluminum:a}]};
+ assert.equal(parsePreview(value,submitted).lines[0].aluminum!.bars[1].customerOffcutMm,1000);
+ for(const key of ['piece','paidLengthMm','customerOffcutMm']) {const broken={...bar};delete broken[key as keyof typeof broken];assert.throws(()=>parsePreview({...value,lines:[{...value.lines[0],aluminum:{...a,bars:[a.bars[0],broken]}}]},submitted));}
+ for(const paidLengthMm of [0,-1,1.5]) assert.throws(()=>parsePreview({...value,lines:[{...value.lines[0],aluminum:{...a,bars:[a.bars[0],{...bar,paidLengthMm}]}}]},submitted));
+ assert.doesNotThrow(()=>parsePreview({...value,lines:[{...value.lines[0],aluminum:{...a,chargeMode:'POR_METRO',barsNeeded:1,bars:[{cutsMm:[2000],offcutMm:4000}]}}]},submitted));
+});
 test('errores de campo y red son cortos, sin filtrar milímetros ni detalles técnicos', () => {
   assert.deepEqual(previewError(new ApiError(400, 'El corte de 7000 mm supera la barra de 6000 mm')), { kind: 'field', message: 'Ese corte es más largo que la barra.' });
   assert.equal(previewError(new ApiError(400, 'campo interno')).message, 'Revisa las medidas, cortes y cantidad.');

@@ -1,13 +1,18 @@
 import { ApiError } from './session.ts';
-import { cmToMm, parseThicknessMm, positivePrice, type Product } from './inventory.ts';
+import { cmToMm, parseThicknessMm, positivePrice, validPrice, type Product } from './inventory.ts';
 
-export type EditDraft = { name: string; salePrice: string; costPrice: string; status: Product['status']; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string; aluminumChargeMode: string };
+export type EditDraft = { name: string; salePrice: string; sheetPrice: string; costPrice: string; status: Product['status']; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; color: string; finish: string; profileType: string; aluminumChargeMode: string };
 const cm = (value: number | string | null) => value === null ? '' : String(Number(value) / 10);
 export function editDraft(p: Product): EditDraft {
-  return { name: p.name, salePrice: p.salePrice, costPrice: p.costPrice ?? '', status: p.status, thicknessMm: p.thicknessMm === null ? '' : String(Number(p.thicknessMm)).replace('.', ','), widthMm: cm(p.widthMm), heightMm: cm(p.heightMm), lengthMm: cm(p.lengthMm), color: p.color ?? '', finish: p.finish ?? '', profileType: p.profileType ?? '', aluminumChargeMode: p.aluminumChargeMode ?? '' };
+  return { name: p.name, salePrice: p.salePrice, sheetPrice: p.sheetPrice ?? '', costPrice: p.costPrice ?? '', status: p.status, thicknessMm: p.thicknessMm === null ? '' : String(Number(p.thicknessMm)).replace('.', ','), widthMm: cm(p.widthMm), heightMm: cm(p.heightMm), lengthMm: cm(p.lengthMm), color: p.color ?? '', finish: p.finish ?? '', profileType: p.profileType ?? '', aluminumChargeMode: p.aluminumChargeMode ?? '' };
 }
 export function editBody(p: Product, draft: EditDraft, costAllowed: boolean): Record<string, string | number | null> {
   const original = editDraft(p), body: Record<string, string | number | null> = {};
+  if (p.category === 'GLASS' && draft.sheetPrice !== original.sheetPrice) {
+    const v = draft.sheetPrice.trim().replace(',', '.');
+    if (v && !validPrice(v)) throw Error('Revisa el precio de plancha.');
+    body.sheetPrice = v || null;
+  }
   if (draft.name !== original.name) { const v = draft.name.trim(); if (!v || v.length > 160) throw Error('Revisa el nombre.'); body.name = v; }
   for (const key of ['salePrice', 'costPrice'] as const) {
     if (key === 'costPrice' && (!costAllowed || !Object.hasOwn(p, 'costPrice'))) continue;
@@ -30,8 +35,8 @@ export function editBody(p: Product, draft: EditDraft, costAllowed: boolean): Re
   }
   if (draft.status !== original.status) body.status = draft.status;
   if (p.category === 'ALUMINUM' && draft.aluminumChargeMode !== original.aluminumChargeMode) {
-    if (draft.aluminumChargeMode !== 'POR_METRO' && draft.aluminumChargeMode !== 'BARRA_COMPLETA') throw Error('Selecciona la forma de cobro.');
-    if (draft.aluminumChargeMode === 'POR_METRO' && p.unit !== 'METER' || draft.aluminumChargeMode === 'BARRA_COMPLETA' && !['UNIT', 'METER'].includes(p.unit)) throw Error('La forma de cobro no coincide con la unidad.');
+    if (!['POR_METRO', 'BARRA_COMPLETA', 'POR_PIEZA'].includes(draft.aluminumChargeMode)) throw Error('Selecciona la forma de cobro.');
+    if (draft.aluminumChargeMode === 'POR_METRO' && p.unit !== 'METER' || draft.aluminumChargeMode !== 'POR_METRO' && !['UNIT', 'METER'].includes(p.unit)) throw Error('La forma de cobro no coincide con la unidad.');
     body.aluminumChargeMode = draft.aluminumChargeMode;
   }
   return body;

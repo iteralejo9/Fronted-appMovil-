@@ -2,7 +2,7 @@ import { ApiError, NetworkError, SessionEnded } from './session.ts';
 
 export const categories = { GLASS: 'Vidrio', ALUMINUM: 'Aluminio', ACCESSORY: 'Accesorio', TOOL: 'Herramienta', OTHER: 'Otro' } as const;
 export const units = { UNIT: 'Unidad', METER: 'Metro', SQUARE_METER: 'Metro cuadrado', KILOGRAM: 'Kilogramo', LITER: 'Litro' } as const;
-export const aluminumChargeModes = { POR_METRO: 'Por metro', BARRA_COMPLETA: 'Barra completa' } as const;
+export const aluminumChargeModes = { POR_METRO: 'Por metro', BARRA_COMPLETA: 'Barra completa', POR_PIEZA: 'Por pieza' } as const;
 export const productColors = { ALUMINUM: ['Negro', 'Madera claro', 'Madera oscuro', 'Natural', 'Blanco'], GLASS: ['Claro', 'Bronce', 'Gris', 'Verde', 'Azul', 'Reflectivo', 'Espejo', 'Esmerilado/Satinado', 'Catedral'] } as const;
 /** Las dimensiones del formulario están en cm, con precisión de 1 mm. */
 export function cmToMm(input: string, thickness = false): string | null {
@@ -43,7 +43,7 @@ export function matchesDimensions(p: Pick<Product, 'thicknessMm' | 'lengthMm'>, 
 }
 export type Category = keyof typeof categories;
 export type Unit = keyof typeof units;
-export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; costPrice?: string | null; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; aluminumChargeMode?: 'POR_METRO' | 'BARRA_COMPLETA' | null; createdAt: string; updatedAt: string };
+export type Product = { id: string; companyId: string; name: string; code: string; category: Category; unit: Unit; salePrice: string; sheetPrice?: string | null; costPrice?: string | null; currency: string; status: 'ACTIVE' | 'INACTIVE'; thicknessMm: string | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null; color: string | null; finish: string | null; profileType: string | null; aluminumChargeMode?: 'POR_METRO' | 'BARRA_COMPLETA' | 'POR_PIEZA' | null; createdAt: string; updatedAt: string };
 export type InventoryError = 'offline' | 'expired' | 'denied' | 'unavailable' | 'error';
 type Request = (path: string) => Promise<unknown>;
 type Result<T> = { kind: 'ready'; value: T } | { kind: 'denied' } | { kind: 'stale' };
@@ -56,6 +56,7 @@ export function productValid(value: unknown, companyId: string): value is Produc
   return p.companyId === companyId && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.code === 'string' &&
     typeof p.category === 'string' && Object.hasOwn(categories, p.category) && typeof p.unit === 'string' && Object.hasOwn(units, p.unit) &&
     typeof p.salePrice === 'string' && /^\d+\.\d{4}$/.test(p.salePrice) && (p.costPrice === undefined || p.costPrice === null || (typeof p.costPrice === 'string' && /^\d+\.\d{4}$/.test(p.costPrice))) && typeof p.currency === 'string' && /^[A-Z]{3}$/.test(p.currency) &&
+    (p.sheetPrice === undefined || p.sheetPrice === null || (typeof p.sheetPrice === 'string' && /^\d+\.\d{4}$/.test(p.sheetPrice))) && (p.aluminumChargeMode === undefined || p.aluminumChargeMode === null || (typeof p.aluminumChargeMode === 'string' && Object.hasOwn(aluminumChargeModes, p.aluminumChargeMode))) &&
     (p.status === 'ACTIVE' || p.status === 'INACTIVE') && (p.thicknessMm === null || (typeof p.thicknessMm === 'string' && /^\d+\.\d{3}$/.test(p.thicknessMm))) &&
     nullableNumber(p.widthMm) && nullableNumber(p.heightMm) && nullableNumber(p.lengthMm) && nullableString(p.color) && nullableString(p.finish) && nullableString(p.profileType) &&
     typeof p.createdAt === 'string' && typeof p.updatedAt === 'string';
@@ -89,8 +90,9 @@ export function filterProducts(products: Product[], query: string, category: Cat
 }
 export const clearInventoryFilters = () => ({ query: '', category: 'ALL' as const });
 
-export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; costPrice: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; aluminumChargeMode: string; color: string; finish: string; profileType: string };
-export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', costPrice: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', aluminumChargeMode: 'POR_METRO', color: '', finish: '', profileType: '' });
+export type ProductDraft = { code: string; name: string; category: string; unit: string; salePrice: string; sheetPrice: string; costPrice: string; thicknessMm: string; widthMm: string; heightMm: string; lengthMm: string; aluminumChargeMode: string; color: string; finish: string; profileType: string };
+export const emptyDraft = (): ProductDraft => ({ code: '', name: '', category: '', unit: '', salePrice: '', sheetPrice: '', costPrice: '', thicknessMm: '', widthMm: '', heightMm: '', lengthMm: '', aluminumChargeMode: 'POR_METRO', color: '', finish: '', profileType: '' });
+export const validPrice = (value: string) => /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/.test(value.trim().replace(',', '.'));
 export function positivePrice(value: string): boolean {
   const text = value.trim().replace(',', '.');
   return /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/.test(text) && /[1-9]/.test(text);
@@ -100,6 +102,7 @@ export function draftFieldError(d: ProductDraft, key: keyof ProductDraft, canRea
   if (key === 'code') return /^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(v.trim().toUpperCase()) ? '' : 'Indica un código válido.';
   if (key === 'name') return v.trim() && v.trim().length <= 160 ? '' : 'Indica un nombre de hasta 160 caracteres.';
   if (key === 'salePrice') return positivePrice(v) ? '' : 'Indica un precio mayor que cero, con hasta cuatro decimales.';
+  if (key === 'sheetPrice') return !v.trim() || validPrice(v) ? '' : 'Indica un precio válido con hasta cuatro decimales.';
   if (key === 'costPrice') return !canReadCost || !v.trim() || positivePrice(v) ? '' : 'Indica un costo mayor que cero, con hasta cuatro decimales.';
   if (key === 'lengthMm' && d.category === 'ALUMINUM' && !v.trim()) return 'Indica el largo de la barra.';
   if (key === 'thicknessMm') return !v || parseThicknessMm(v) ? '' : 'Indica milímetros positivos con hasta tres decimales.';
@@ -118,9 +121,10 @@ export function validateDraft(d: ProductDraft, canReadCost = false): string[] {
     if (!d.lengthMm) errors.push('El largo de la barra es obligatorio en centímetros.');
     if (!Object.hasOwn(aluminumChargeModes, d.aluminumChargeMode)) errors.push('Selecciona una forma de cobro del aluminio.');
     else if (d.aluminumChargeMode === 'POR_METRO' && d.unit !== 'METER') errors.push('El cobro por metro requiere la unidad Metro.');
-    else if (d.aluminumChargeMode === 'BARRA_COMPLETA' && d.unit !== 'UNIT' && d.unit !== 'METER') errors.push('Barra completa requiere la unidad Unidad o Metro.');
+    else if (d.aluminumChargeMode !== 'POR_METRO' && d.unit !== 'UNIT' && d.unit !== 'METER') errors.push('La forma de cobro requiere la unidad Unidad o Metro.');
   }
   if (!positivePrice(d.salePrice)) errors.push('Precio inválido: debe ser mayor que cero, con hasta 4 decimales.');
+  if (d.category === 'GLASS' && d.sheetPrice.trim() && !validPrice(d.sheetPrice)) errors.push('Precio de plancha inválido.');
   if (canReadCost && d.costPrice.trim() && !positivePrice(d.costPrice)) errors.push('Costo inválido: debe ser mayor que cero, con hasta 4 decimales.');
   if (d.thicknessMm && !parseThicknessMm(d.thicknessMm)) errors.push('Grosor: usa milímetros positivos con hasta tres decimales.');
   for (const [label, value] of [['Ancho', d.widthMm], ['Alto', d.heightMm], ['Largo', d.lengthMm]]) if (value && !cmToMm(value)) errors.push(`${label}: usa centímetros positivos con hasta un decimal.`);
@@ -133,6 +137,7 @@ export function productBody(d: ProductDraft, canReadCost = false): Record<string
   const body: Record<string, string | number> = { code: d.code.trim().toUpperCase(), name: d.name.trim(), category: d.category, unit: d.unit, salePrice: d.salePrice.trim().replace(',', '.') };
   if (canReadCost && d.costPrice.trim()) body.costPrice = d.costPrice.trim().replace(',', '.');
   if (d.category === 'ALUMINUM') body.aluminumChargeMode = d.aluminumChargeMode;
+  if (d.category === 'GLASS' && d.sheetPrice.trim()) body.sheetPrice = d.sheetPrice.trim().replace(',', '.');
   if (d.thicknessMm) body.thicknessMm = parseThicknessMm(d.thicknessMm)!;
   for (const key of ['widthMm', 'heightMm', 'lengthMm'] as const) if (d[key]) body[key] = Number(cmToMm(d[key]));
   for (const key of ['color', 'finish', 'profileType'] as const) if (d[key]) body[key] = d[key].trim();
