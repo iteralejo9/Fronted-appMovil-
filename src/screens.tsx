@@ -12,6 +12,7 @@ import { currentContextRevision } from './context';
 import { parseProfile, roleLabel, type Profile } from './profile';
 import { usePendingWorkOrders } from './work-order-alerts-native';
 import { badgeText } from './work-order-alerts';
+import { LowStockCard } from './stock-ui';
 const styles=StyleSheet.create({page:{flexGrow:1,padding:24,backgroundColor:colors.background,gap:16},brand:{color:colors.tealButton,fontSize:16,fontWeight:'700'},title:{color:colors.navy,fontSize:29,fontWeight:'700'},text:{color:colors.text,fontSize:16,lineHeight:24},card:{backgroundColor:colors.surface,padding:20,borderRadius:14,gap:12,borderWidth:1,borderColor:colors.border},button:{backgroundColor:colors.tealButton,padding:15,borderRadius:10,minHeight:48,alignItems:'center',justifyContent:'center'},secondary:{backgroundColor:colors.navy},buttonText:{color:'white',fontSize:16,fontWeight:'700'},input:{borderWidth:1,borderColor:'#627d89',backgroundColor:'white',borderRadius:9,padding:12,fontSize:16,minHeight:48,color:colors.navy},error:{color:colors.error,fontSize:16,lineHeight:23},label:{color:colors.navy,fontSize:16,fontWeight:'600'}});
 function Button({title,onPress,secondary,disabled}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}) {return <ActionButton title={title} onPress={onPress} secondary={secondary} disabled={disabled}/>}
 function Input({label,value,onChangeText,secret,email}:{label:string;value:string;onChangeText:(v:string)=>void;secret?:boolean;email?:boolean}) {return <View style={{gap:space.sm}}><Text style={typography.body}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:colors.border,borderRadius:radius.small,backgroundColor:colors.surface,paddingHorizontal:space.md}}><MaterialCommunityIcons name={secret?'lock-outline':email?'email-outline':'account-outline'} size={24} color={colors.muted}/><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} secureTextEntry={secret} autoCapitalize={email||secret?'none':'sentences'} keyboardType={email?'email-address':'default'} autoCorrect={!email&&!secret} style={{...typography.body,flex:1,minHeight:48,padding:space.md}}/></View></View>}
@@ -53,6 +54,7 @@ export function Dashboard() {
         <Text accessibilityRole="header" style={typography.section}>Todo tu trabajo en un lugar</Text>
         <Text style={typography.body}>Elige una sección para continuar.</Text>
       </Card>
+      <LowStockCard access={current}/>
       <Text accessibilityRole="header" style={typography.section}>Tu trabajo</Text>
       {sections.length === 0
         ? <Card><Text style={typography.body}>Todavía no tienes un rol en esta empresa.</Text><Text style={typography.muted}>Pide al dueño que te asigne uno.</Text><ActionButton title="Actualizar" secondary onPress={() => A(attempt + 1)}/></Card>

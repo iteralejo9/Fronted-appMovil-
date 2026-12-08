@@ -12,6 +12,7 @@ import { ProductEdit } from './product-edit-screen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { errorFeedback, successFeedback } from './feedback';
 import { CatalogSearch, ProductCard, catalogCategories, searchCatalog } from './catalog-ui';
+import { StockLine, StockPanel, useStockMap } from './stock-ui';
 
 const messages: Record<InventoryError, string> = {
   offline: 'No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo.',
@@ -69,6 +70,7 @@ function ProductFields({ product: p }: { product: Product }) {
 
 function InventoryList({ companyId }: { companyId: string }) {
   const { current, retry } = useInventory<Product[]>();
+  const stock = useStockMap(companyId);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('ALL');
   const [color, setColor] = useState('');
@@ -88,7 +90,7 @@ function InventoryList({ companyId }: { companyId: string }) {
       <Text style={typography.body}>Largo (cm)</Text><TextInput accessibilityLabel="Filtrar por largo en centímetros" value={length} onChangeText={setLength} keyboardType="decimal-pad" style={inputStyle}/>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{([['ALL', 'Todos'], ['ACTIVE', 'Activos'], ['INACTIVE', 'Inactivos']] as const).map(([key, label]) => <View key={key} style={{ flexGrow: 1 }}><ActionButton title={label} secondary={status !== key} onPress={() => setStatus(key)}/></View>)}</View>
       {(query || color || thickness || length || category !== 'ALL' || status !== 'ALL') ? <ActionButton title="Limpiar filtros" secondary onPress={() => { setQuery(''); setCategory('ALL'); setColor(''); setThickness(''); setLength(''); setStatus('ALL'); }}/> : null}
-      {filtered.length === 0 ? <Card><MaterialCommunityIcons name="package-variant-closed" size={48} color={colors.muted}/><Text style={typography.body}>No encontramos productos. Prueba otros filtros.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label} ({group.length})</Text>{group.map(p => <ProductCard key={p.id} product={p} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
+      {filtered.length === 0 ? <Card><MaterialCommunityIcons name="package-variant-closed" size={48} color={colors.muted}/><Text style={typography.body}>No encontramos productos. Prueba otros filtros.</Text></Card> : catalogCategories.filter(c => c.key !== 'ALL').map(c => { const group = filtered.filter(p => p.category === c.key); return group.length ? <View key={c.key} style={{ gap: space.lg }}><Text accessibilityRole="header" style={typography.section}>{c.label} ({group.length})</Text>{group.map(p => <ProductCard key={p.id} product={p} footer={stock?.get(p.id) ? <StockLine item={stock.get(p.id)!}/> : undefined} onPress={() => router.push({ pathname: '/inventory/[productId]', params: { productId: p.id } })}/>)}</View> : null; })}
     </>}
     <ActionButton title="Nuevo producto" secondary onPress={() => router.push('/inventory/new')}/>
     <ActionButton title="Volver al inicio" secondary onPress={() => router.replace('/dashboard')}/>
@@ -99,7 +101,7 @@ export function InventoryScreen() {
   const s = useSession();
   useFocusEffect(useCallback(() => { if (s.ready && !s.authenticated) router.replace('/'); else if (s.ready && !s.company) router.replace('/companies'); }, [s.ready, s.authenticated, s.company?.id]));
   if (!s.authenticated || !s.company) return null;
-  return <Screen><Text style={typography.eyebrow}>CATÁLOGO · {s.company.name}</Text><Text accessibilityRole="header" style={typography.title}>Inventario</Text><Text style={typography.muted}>Consulta de productos. Existencias y movimientos aún no disponibles.</Text><InventoryList key={s.company.id} companyId={s.company.id}/></Screen>;
+  return <Screen><Text style={typography.eyebrow}>CATÁLOGO · {s.company.name}</Text><Text accessibilityRole="header" style={typography.title}>Inventario</Text><Text style={typography.muted}>Consulta de productos con su existencia.</Text><InventoryList key={s.company.id} companyId={s.company.id}/></Screen>;
 }
 export function ProductDetailScreen() {
   const params = useLocalSearchParams<{ productId?: string }>();
@@ -118,6 +120,7 @@ export function ProductDetailScreen() {
   const kind = current?.kind ?? 'loading';
   return <Screen><Text style={typography.eyebrow}>CATÁLOGO · {s.company.name}</Text><Text accessibilityRole="header" style={typography.title}>Detalle de producto</Text>
     {kind !== 'ready' ? <Status kind={kind} retry={retry}/> : current?.value && (editing && manageScope === `${s.company.id}:${id}` ? <ProductEdit key={`${s.company.id}:${id}`} product={current.value} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); retry(); }}/> : <Card><Text accessibilityRole="header" style={typography.section}>{current.value.name}</Text><ProductFields product={current.value}/>{manageScope === `${s.company.id}:${id}` && <ActionButton title="Editar producto" secondary onPress={() => setEditing(true)}/>}</Card>)}
+    {kind === 'ready' && !editing && <StockPanel key={`${s.company.id}:${id}`} companyId={s.company.id} productId={id}/>}
     <ActionButton title="Volver a inventario" secondary onPress={() => router.replace('/inventory')}/></Screen>;
 }
 

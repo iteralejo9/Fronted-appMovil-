@@ -40,3 +40,11 @@ export const financialStatus = {
   PARCIAL: { fg: '#9D174D', bg: '#FCE7F0', label: 'Abono parcial', icon: 'cash-minus' },
   PAGADO: { fg: '#FFFFFF', bg: '#1B6B3A', label: 'Pagado', icon: 'cash-check' },
 } as const;
+
+/** Estado de existencias (docs/CONTRATO_EXISTENCIAS.md): siempre con icono y texto, nunca sólo color. */
+export const stockStatusColors = {
+  OK: { fg: '#1B6B3A', bg: '#E3F4E8', label: 'OK', icon: 'check-circle-outline' },
+  POR_AGOTARSE: { fg: '#805400', bg: '#FFF5DC', label: 'Por agotarse', icon: 'alert-outline' },
+  AGOTADO: { fg: '#A32B2B', bg: '#FDECEC', label: 'Agotado', icon: 'close-octagon-outline' },
+  SIN_CONTEO: { fg: '#4A6076', bg: '#EDF0F3', label: 'Sin conteo', icon: 'help-circle-outline' },
+} as const;

@@ -14,6 +14,7 @@ import { parseAccess } from './access';
 import { listWorkOrders, stopPolling } from './orders';
 import { BottomSheet } from './bottom-sheet';
 import { ActionButton, typography } from './components';
+import { StockAlertCursor, managesAnyStock, parseAlerts, stockAlertContent, stockAlertData, stockTapTarget } from './stock';
 import { AlertsStore, NewWorkOrderTracker, alertContent, alertData, alertScope, bodegaAreas, pendingCount, shouldAskPermission, tapTarget, type AlertArea } from './work-order-alerts';
 
 const CHANNEL = 'comandas';
@@ -24,6 +25,9 @@ const ACCESS_MS = 60_000;
 const RETRY_MS = 15_000;
 
 const tracker = new NewWorkOrderTracker();
+/** Avisos de stock bajo (dueño y Bodega con stock.manage): cursor por membresía, la primera consulta sólo fija la base. */
+const stockCursor = new StockAlertCursor();
+const STOCK_POLL_MS = 15_000;
 export const alertsStore = new AlertsStore();
 /** "Ahora no" vale para esta sesión: se vuelve a ofrecer tras iniciar sesión otra vez. */
 let postponed = false;
@@ -68,7 +72,9 @@ async function permissionGranted() {
 /** Abre Mis comandas con la comanda resaltada, si el aviso es de la empresa activa. */
 function openFromNotification(data: unknown, companyId: string | null | undefined) {
   const id = tapTarget(data, companyId);
-  if (id) router.push({ pathname: '/commands', params: { comanda: id } });
+  if (id) { router.push({ pathname: '/commands', params: { comanda: id } }); return; }
+  const productId = stockTapTarget(data, companyId);
+  if (productId) router.push({ pathname: '/inventory/[productId]', params: { productId } });
 }
 
 /** Insignia del inicio: comandas por hacer de mis áreas en la empresa indicada (null si no aplica). */
@@ -146,15 +152,57 @@ export function WorkOrderAlerts() {
     return () => { cancelled = true; clearTimeout(timer); appState.remove(); };
   }, [s.authenticated, companyId]);
 
+  // Stock bajo: mismo mecanismo (toast + notificación local), consulta propia porque el dueño no es Bodega.
+  useEffect(() => {
+    if (!companyId) return;
+    const revision = currentContextRevision();
+    let cancelled = false, timer: ReturnType<typeof setTimeout> | undefined, membership: string | null = null, checkedAt = 0, asked = false;
+    const alive = () => !cancelled && currentContextRevision() === revision;
+    const tick = async () => {
+      let next = STOCK_POLL_MS;
+      try {
+        if (!membership || Date.now() - checkedAt > ACCESS_MS) {
+          const access = parseAccess(await session.request(`/companies/${encodeURIComponent(companyId)}/me/access`), companyId);
+          if (!alive()) return;
+          membership = managesAnyStock(access) ? access.membershipId : null; checkedAt = Date.now();
+        }
+        if (!membership) { next = ACCESS_MS; return; }
+        if (!asked) {
+          asked = true;
+          try { const p = await Notifications.getPermissionsAsync(); if (alive() && shouldAskPermission(p, postponed)) alertsStore.set({ askPermission: true }); } catch {}
+        }
+        const key = `${companyId}|${membership}`;
+        const after = stockCursor.after(key);
+        const result = parseAlerts(await session.request(`/companies/${encodeURIComponent(companyId)}/stock/alerts${after === undefined ? '?limit=1' : `?after=${after}`}`));
+        if (!alive()) return;
+        const fresh = stockCursor.observe(key, result);
+        if (fresh.length) {
+          const granted = await permissionGranted();
+          for (const a of fresh) {
+            if (!alive()) break;
+            const { title, body } = stockAlertContent(a);
+            try { toast(title, { description: body }); } catch {}
+            if (granted) await schedule(title, body, stockAlertData(companyId, a.productId));
+          }
+        }
+      } catch (e) {
+        if (stopPolling(e)) { cancelled = true; return; }
+        next = RETRY_MS;
+      } finally { if (alive()) timer = setTimeout(() => void tick(), next); }
+    };
+    void tick();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [s.authenticated, companyId]);
+
   const close = () => { postponed = true; alertsStore.set({ askPermission: false }); };
   const enable = async () => {
     alertsStore.set({ askPermission: false });
     try { await Notifications.requestPermissionsAsync(); } catch {}
   };
   return <BottomSheet visible={snap.askPermission && !!companyId} onClose={close}>
-    <Text accessibilityRole="header" style={typography.section}>🔔 No te pierdas ninguna comanda</Text>
-    <Text style={typography.body}>Activa las notificaciones para enterarte al instante de nuevas comandas.</Text>
-    <Text style={typography.muted}>Sólo de las comandas de tu área, sin precios.</Text>
+    <Text accessibilityRole="header" style={typography.section}>🔔 Activa los avisos</Text>
+    <Text style={typography.body}>Activa las notificaciones para enterarte al instante de nuevas comandas y de productos que se están acabando.</Text>
+    <Text style={typography.muted}>Sólo de tu área, sin precios.</Text>
     <ActionButton title="Activar notificaciones" large onPress={() => void enable()}/>
     <ActionButton title="Ahora no" secondary onPress={close}/>
   </BottomSheet>;
