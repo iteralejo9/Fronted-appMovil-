@@ -1,3 +1,19 @@
 {
- "name":"vidrialumcontrol", "slug":"vidrialumcontrol", "version":"1.0.0", "scheme":"vidrialumcontrol", "orientation":"portrait", "userInterfaceStyle":"automatic", "plugins":["expo-router","expo-secure-store"], "ios":{"supportsTablet":true}, "android":{"package":"com.vidrialumcontrol.app"}
+  "name": "vidrialumcontrol",
+  "slug": "vidrialumcontrol",
+  "version": "1.0.0",
+  "scheme": "vidrialumcontrol",
+  "orientation": "portrait",
+  "userInterfaceStyle": "automatic",
+  "plugins": [
+    "expo-router",
+    "expo-secure-store",
+    "expo-status-bar"
+  ],
+  "ios": {
+    "supportsTablet": true
+  },
+  "android": {
+    "package": "com.vidrialumcontrol.app"
+  }
 }
