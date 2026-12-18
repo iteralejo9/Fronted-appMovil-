@@ -35,3 +35,40 @@ export function roleKind(a: Access): RoleKind {
 }
 
 export const tabsForAccess = (a: Access): Tab[] => tabsForRole(roleKind(a));
+
+/**
+ * Por ahora cada pestaña abre una pantalla actual (sin rediseñar). Retales abre Inventario, donde viven los
+ * retales; Clientes y Más son pantallas nuevas.
+ */
+export const TAB_ROUTES: Record<TabKey, string> = {
+  inicio: '/dashboard', pedidos: '/delivery', taller: '/commands', inventario: '/inventory',
+  clientes: '/clientes', retales: '/inventory', mas: '/mas',
+};
+const ROOTS = new Set(Object.values(TAB_ROUTES));
+
+/** ¿Esta ruta es raíz de una pestaña? Ahí se ve la barra y el encabezado no lleva "Volver". */
+export const isTabRoot = (path: string) => ROOTS.has(normalize(path));
+
+/** Pestaña activa para la ruta, entre las del rol; undefined si la ruta no es raíz de ninguna. */
+export function tabForPath(path: string, tabs: Tab[]): TabKey | undefined {
+  const p = normalize(path);
+  return tabs.find(t => TAB_ROUTES[t.key] === p)?.key;
+}
+
+function normalize(path: string): string {
+  const p = path.split(/[?#]/)[0]!.replace(/\/index$/, '').replace(/\/+$/, '');
+  return p === '' ? '/' : p;
+}
+
+/** Nombre de ruta de expo-router ("inventory/index", "team/[membershipId]") → ruta raíz equivalente. */
+export const routePath = (routeName: string) => normalize('/' + routeName);
+
+const TITLES: Record<string, string> = {
+  login: 'Entrar', register: 'Crear cuenta', companies: 'Tus empresas', 'create-company': 'Nueva empresa',
+  'join-company': 'Unirme a una empresa', dashboard: 'Inicio', delivery: 'Pedidos', commands: 'Taller',
+  inventory: 'Inventario', 'inventory/index': 'Inventario', 'inventory/new': 'Nuevo producto', 'inventory/[productId]': 'Producto',
+  'new-order': 'Nuevo pedido', 'stock-low': 'Por agotarse', team: 'Equipo', 'team/[membershipId]': 'Integrante',
+  areas: 'Áreas', clientes: 'Clientes', mas: 'Más', ajustes: 'Ajustes', 'dev-componentes': 'Componentes',
+};
+/** Título del encabezado compacto para cada ruta (sin nombres técnicos). */
+export const screenTitle = (routeName: string) => TITLES[routeName] ?? 'VidriAlumControl';

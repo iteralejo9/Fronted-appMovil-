@@ -5,7 +5,7 @@ import {
   areaChipColors, areas, buttonColors, financialChips, operationalChips, stockChips, contrastRatio, palettes, parsePreference, resolveScheme, segmentLabel,
   selectableColors, sizes, statusTones, toneColors, touchSlop, type, type AreaKey, type Scheme, type Tone,
 } from '../src/ui/theme.ts';
-import { roleKind, tabsForAccess, tabsForRole } from '../src/ui/tabs.ts';
+import { TAB_ROUTES, isTabRoot, roleKind, routePath, screenTitle, tabForPath, tabsForAccess, tabsForRole } from '../src/ui/tabs.ts';
 import type { Access } from '../src/access.ts';
 
 const SCHEMES: Scheme[] = ['light', 'dark'];
@@ -110,21 +110,22 @@ test('el rol de la barra sale de los permisos verificados, no del nombre del rol
 // Revisión estática de los componentes (no se pueden montar con node --test).
 const glyphs = JSON.parse(readFileSync('node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json', 'utf8'));
 const componentsSource = readFileSync('src/ui/components.tsx', 'utf8');
+const uiSources = ['components', 'shell', 'more-screens', 'preview-screen'].map(f => readFileSync(`src/ui/${f}.tsx`, 'utf8')).join('\n');
 
 test('todos los íconos usados existen en MaterialCommunityIcons', () => {
   const names = new Set<string>([
     ...Object.values(areas).map(a => a.icon),
     ...[operationalChips, financialChips, stockChips].flatMap(m => Object.values(m).map(c => c.icon)),
     ...(['DUENO', 'MOSTRADOR', 'BODEGA'] as const).flatMap(r => tabsForRole(r).map(t => t.icon)),
-    ...[...componentsSource.matchAll(/(?:name|icon)(?:=|: |\s*=\s*)['"]([a-z-]+)['"]/g)].map(m => m[1]!),
+    ...[...uiSources.matchAll(/(?:<Icon name|MaterialCommunityIcons name|icon)(?:=|: |\s*=\s*)['"]([a-z-]+)['"]/g)].map(m => m[1]!),
   ]);
   assert.ok(names.size >= 10);
   for (const n of names) assert.ok(n in glyphs, `ícono inexistente: ${n}`);
 });
 
-test('componentes sin hex sueltos, sin emojis y con rol accesible en todo lo pulsable', () => {
-  assert.doesNotMatch(componentsSource, /#[0-9A-Fa-f]{3,8}\b/);
-  assert.doesNotMatch(componentsSource, /\p{Extended_Pictographic}/u);
+test('componentes y pantallas de src/ui sin hex sueltos ni emojis; rol accesible en todo lo pulsable', () => {
+  assert.doesNotMatch(uiSources, /['"`]#[0-9A-Fa-f]{3,8}['"`]/);
+  assert.doesNotMatch(uiSources, /\p{Extended_Pictographic}/u);
   const pressables = componentsSource.match(/<Pressable\b[^>]*/g) ?? [];
   assert.ok(pressables.length >= 7);
   for (const p of pressables) {
@@ -144,4 +145,43 @@ test('estados: operativo y financiero con tonos distintos para el mismo código'
   assert.notEqual(operationalChips.PENDIENTE.tone, financialChips.PENDIENTE.tone);
   assert.equal(operationalChips.LISTO.tone, 'success');
   assert.equal(stockChips.AGOTADO.tone, 'danger');
+});
+
+test('navegación: cada pestaña abre una pantalla; barra sólo en raíces de pestaña', () => {
+  assert.deepEqual(TAB_ROUTES, { inicio: '/dashboard', pedidos: '/delivery', taller: '/commands', inventario: '/inventory', clientes: '/clientes', retales: '/inventory', mas: '/mas' });
+  for (const path of ['/dashboard', '/commands', '/inventory', '/inventory/', '/mas', '/delivery?x=1']) assert.ok(isTabRoot(path), path);
+  for (const path of ['/', '/companies', '/login', '/new-order', '/inventory/abc', '/team', '/ajustes', '/dev-componentes']) assert.ok(!isTabRoot(path), path);
+});
+
+test('pestaña activa según la ruta y el rol', () => {
+  const dueno = tabsForRole('DUENO'), bodega = tabsForRole('BODEGA'), mostrador = tabsForRole('MOSTRADOR');
+  assert.equal(tabForPath('/dashboard', dueno), 'inicio');
+  assert.equal(tabForPath('/inventory', dueno), 'inventario');
+  assert.equal(tabForPath('/inventory', bodega), 'retales');
+  assert.equal(tabForPath('/dashboard', bodega), undefined);
+  assert.equal(tabForPath('/commands', mostrador), undefined);
+  assert.equal(tabForPath('/new-order', dueno), undefined);
+});
+
+test('títulos del encabezado sin nombres técnicos de ruta', () => {
+  assert.equal(routePath('inventory/index'), '/inventory');
+  assert.equal(screenTitle('inventory/[productId]'), 'Producto');
+  assert.equal(screenTitle('dev-componentes'), 'Componentes');
+  for (const f of ['dashboard','delivery','commands','inventory/index','new-order','team','team/[membershipId]','areas','clientes','mas','ajustes','companies','login','register','create-company','join-company','stock-low','inventory/new'])
+    assert.notEqual(screenTitle(f), 'VidriAlumControl', f);
+});
+
+test('la vista previa sólo existe en desarrollo y se llega desde Ajustes', () => {
+  const preview = readFileSync('src/ui/preview-screen.tsx', 'utf8'), more = readFileSync('src/ui/more-screens.tsx', 'utf8');
+  assert.match(preview, /if \(!__DEV__\) return <Redirect/);
+  assert.match(more, /\{__DEV__ && [\s\S]*router\.push\('\/dev-componentes'\)/);
+  for (const name of ['Card', 'ListCard', 'ListRow', 'StatusChip', 'AreaChip', 'SegmentedControl', 'FilterChip', 'PrimaryButton', 'SecondaryButton', 'Fab', 'CompactHeader', 'RoleTabBar'])
+    assert.match(preview, new RegExp('<' + name + '\\b'), name);
+});
+
+test('el esqueleto quita la franja azul: sin color navy ni headerStyle en el layout', () => {
+  const layout = readFileSync('app/_layout.tsx', 'utf8'), shell = readFileSync('src/ui/shell.tsx', 'utf8');
+  assert.doesNotMatch(layout + shell, /navy|headerStyle|headerTintColor/);
+  assert.match(shell, /header: /);
+  assert.match(shell, /<RoleTabBar/);
 });

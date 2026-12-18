@@ -134,14 +134,14 @@ export function Fab({ label, onPress, icon = 'plus', extended = false, bottomOff
 
 type HeaderAction = { icon: string; label: string; onPress: () => void };
 /** Encabezado compacto: título de 22 px, volver opcional y hasta dos acciones de ícono. Reemplaza la franja azul. */
-export function CompactHeader({ title, subtitle, onBack, actions = [] }: { title: string; subtitle?: string; onBack?: () => void; actions?: HeaderAction[] }) {
+export function CompactHeader({ title, subtitle, onBack, actions = [], inset = true }: { title: string; subtitle?: string; onBack?: () => void; actions?: HeaderAction[]; inset?: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const iconButton = (a: HeaderAction) => <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} onPress={() => { touchFeedback(); a.onPress(); }}
     style={({ pressed }) => [{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill }, pressed && { backgroundColor: colors.primarySoft }]}>
     <Icon name={a.icon} size={22} color={colors.text} />
   </Pressable>;
-  return <View style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+  return <View style={{ paddingTop: inset ? insets.top : 0, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.border }}>
     <View style={{ minHeight: sizes.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: onBack ? space.xs : space.lg, gap: space.xs }}>
       {onBack && iconButton({ icon: 'arrow-left', label: 'Volver', onPress: onBack })}
       <View style={{ flex: 1, paddingVertical: space.sm }}>
@@ -154,10 +154,10 @@ export function CompactHeader({ title, subtitle, onBack, actions = [] }: { title
 }
 
 /** Barra de pestañas inferior; las pestañas salen de tabsForAccess (según el rol). */
-export function RoleTabBar({ tabs, active, onSelect, badges = {} }: { tabs: Tab[]; active: TabKey; onSelect: (key: TabKey) => void; badges?: Partial<Record<TabKey, number>> }) {
+export function RoleTabBar({ tabs, active, onSelect, badges = {}, inset = true }: { tabs: Tab[]; active?: TabKey; onSelect: (key: TabKey) => void; badges?: Partial<Record<TabKey, number | null>>; inset?: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingBottom: insets.bottom, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingBottom: inset ? insets.bottom : 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
     {tabs.map((t, i) => {
       const selected = t.key === active;
       const badge = badges[t.key];
