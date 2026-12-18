@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import {
+  areaChipColors, areas, buttonColors, financialChips, operationalChips, stockChips, contrastRatio, palettes, parsePreference, resolveScheme, segmentLabel,
+  selectableColors, sizes, statusTones, toneColors, touchSlop, type, type AreaKey, type Scheme, type Tone,
+} from '../src/ui/theme.ts';
+import { roleKind, tabsForAccess, tabsForRole } from '../src/ui/tabs.ts';
+import type { Access } from '../src/access.ts';
+
+const SCHEMES: Scheme[] = ['light', 'dark'];
+const AA = 4.5;
+
+test('colores de la guía, tal cual', () => {
+  assert.deepEqual(
+    { ...palettes.light, overlay: undefined },
+    { background: '#F6F7F8', surface: '#FFFFFF', text: '#0F1F24', textMuted: '#5B6B70', border: '#E3E8EA', primary: '#0B6E70', primaryText: '#0B6E70', onPrimary: '#FFFFFF', primarySoft: '#E3F1F0', overlay: undefined },
+  );
+  const d = palettes.dark;
+  assert.deepEqual([d.background, d.surface, d.border, d.text, d.textMuted, d.primaryText], ['#0E1517', '#172124', '#2A393E', '#E8EEF0', '#9AABB0', '#5CC8C6']);
+  assert.deepEqual(statusTones, { warning: { bg: '#FDF1DC', fg: '#8A5300' }, danger: { bg: '#FDE7E4', fg: '#A8321F' }, success: { bg: '#DFF3E7', fg: '#1B6B3A' } });
+  assert.deepEqual(Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, v.color])), { VIDRIO: '#1F5FAE', ALUMINIO: '#475569', MOSTRADOR: '#A44A2A' });
+});
+
+test('tipografía compacta: título 22 negrita, cuerpo 14–15, etiquetas 12', () => {
+  assert.equal(type.screenTitle.fontSize, 22);
+  assert.equal(type.screenTitle.fontWeight, '700');
+  for (const s of [type.body, type.bodySmall, type.bodyStrong]) assert.ok(s.fontSize >= 14 && s.fontSize <= 15);
+  assert.equal(type.label.fontSize, 12);
+  for (const s of Object.values(type)) assert.ok(s.fontSize >= 12, 'ningún texto bajo 12 px');
+});
+
+test('contraste ≥ 4,5:1 en todo par de texto, en claro y oscuro', () => {
+  for (const scheme of SCHEMES) {
+    const p = palettes[scheme];
+    const pairs: [string, string, string][] = [
+      ['texto/fondo', p.text, p.background], ['texto/superficie', p.text, p.surface],
+      ['secundario/fondo', p.textMuted, p.background], ['secundario/superficie', p.textMuted, p.surface],
+      ['principal/fondo', p.primaryText, p.background], ['principal/superficie', p.primaryText, p.surface],
+      ['sobre principal', p.onPrimary, p.primary], ['principal/suave', p.primaryText, p.primarySoft],
+    ];
+    for (const tone of ['warning', 'danger', 'success', 'neutral', 'info'] as Tone[]) { const c = toneColors(scheme, tone); pairs.push([`chip ${tone}`, c.fg, c.bg]); }
+    for (const area of Object.keys(areas) as AreaKey[]) { const c = areaChipColors(scheme, area); pairs.push([`área ${area}`, c.fg, c.bg]); }
+    for (const kind of ['primary', 'secondary'] as const) { const c = buttonColors(scheme, kind); pairs.push([`botón ${kind}`, c.fg, c.bg]); }
+    for (const selected of [true, false]) { const c = selectableColors(scheme, selected); pairs.push([`seleccionable ${selected}`, c.fg, c.bg]); }
+    for (const [name, fg, bg] of pairs) assert.ok(contrastRatio(fg, bg) >= AA, `${scheme} ${name}: ${contrastRatio(fg, bg).toFixed(2)}`);
+  }
+});
+
+test('en oscuro el principal se aclara a #5CC8C6 sólo en textos e íconos', () => {
+  assert.equal(palettes.dark.primaryText, '#5CC8C6');
+  assert.equal(palettes.dark.primary, '#0B6E70');
+  assert.equal(buttonColors('dark', 'secondary').fg, '#5CC8C6');
+});
+
+test('botones compactos de 36–40 px con zona táctil de 44', () => {
+  assert.ok(sizes.button >= 36 && sizes.button <= 40);
+  assert.ok(sizes.buttonSmall >= 36 && sizes.buttonSmall <= 40);
+  for (const h of [sizes.button, sizes.buttonSmall, sizes.segmented, sizes.chip]) assert.ok(h + 2 * touchSlop(h) >= 44, `alto ${h}`);
+  assert.equal(touchSlop(56), 0);
+  assert.ok(sizes.listRow >= 44 && sizes.tabBar >= 44 && sizes.fab >= 44 && sizes.header >= 44);
+});
+
+test('seleccionado se distingue por fondo, borde y peso, no sólo por color', () => {
+  for (const scheme of SCHEMES) {
+    const on = selectableColors(scheme, true), off = selectableColors(scheme, false);
+    assert.notEqual(on.bg, off.bg);
+    assert.notEqual(on.border, off.border);
+    assert.notEqual(on.fontWeight, off.fontWeight);
+  }
+  assert.equal(buttonColors('light', 'primary', true).opacity, 0.5);
+});
+
+test('modo: sigue al sistema salvo elección manual; valor guardado inválido = sistema', () => {
+  assert.equal(resolveScheme('system', 'dark'), 'dark');
+  assert.equal(resolveScheme('system', 'light'), 'light');
+  assert.equal(resolveScheme('system', null), 'light');
+  assert.equal(resolveScheme('light', 'dark'), 'light');
+  assert.equal(resolveScheme('dark', 'light'), 'dark');
+  assert.equal(parsePreference('dark'), 'dark');
+  assert.equal(parsePreference(null), 'system');
+  assert.equal(parsePreference('azul'), 'system');
+});
+
+test('etiqueta accesible del control segmentado', () => {
+  assert.equal(segmentLabel('Pendientes', 0, 3, 4), 'Pendientes, 4, 1 de 3');
+  assert.equal(segmentLabel('Listas', 2, 3), 'Listas, 3 de 3');
+  assert.equal(segmentLabel('En proceso', 1, 3, 0), 'En proceso, 0, 2 de 3');
+});
+
+const access = (permissions: string[], areaPerms: [string, string[]][] = []): Access =>
+  ({ companyId: 'a', membershipId: 'm', permissions, areas: areaPerms.map(([systemKey, p], i) => ({ id: `ar${i}`, systemKey, permissions: p })) });
+
+test('pestañas por rol', () => {
+  const labels = (r: Parameters<typeof tabsForRole>[0]) => tabsForRole(r).map(t => t.label).join(' · ');
+  assert.equal(labels('DUENO'), 'Inicio · Pedidos · Taller · Inventario · Más');
+  assert.equal(labels('MOSTRADOR'), 'Inicio · Pedidos · Clientes · Más');
+  assert.equal(labels('BODEGA'), 'Taller · Retales · Más');
+});
+
+test('el rol de la barra sale de los permisos verificados, no del nombre del rol', () => {
+  assert.equal(roleKind(access(['members.read', 'orders.create', 'workorders.read'])), 'DUENO');
+  assert.equal(roleKind(access(['orders.create', 'orders.read', 'inventory.read'])), 'MOSTRADOR');
+  assert.equal(roleKind(access([], [['VIDRIO', ['workorders.read', 'workorders.update', 'offcuts.read']]])), 'BODEGA');
+  // Permisos de área no ascienden a dueño ni a mostrador.
+  assert.equal(roleKind(access([], [['ALUMINIO', ['members.read', 'orders.create']]])), 'BODEGA');
+  assert.equal(tabsForAccess(access([])).at(-1)!.key, 'mas');
+});
+
+// Revisión estática de los componentes (no se pueden montar con node --test).
+const glyphs = JSON.parse(readFileSync('node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json', 'utf8'));
+const componentsSource = readFileSync('src/ui/components.tsx', 'utf8');
+
+test('todos los íconos usados existen en MaterialCommunityIcons', () => {
+  const names = new Set<string>([
+    ...Object.values(areas).map(a => a.icon),
+    ...[operationalChips, financialChips, stockChips].flatMap(m => Object.values(m).map(c => c.icon)),
+    ...(['DUENO', 'MOSTRADOR', 'BODEGA'] as const).flatMap(r => tabsForRole(r).map(t => t.icon)),
+    ...[...componentsSource.matchAll(/(?:name|icon)(?:=|: |\s*=\s*)['"]([a-z-]+)['"]/g)].map(m => m[1]!),
+  ]);
+  assert.ok(names.size >= 10);
+  for (const n of names) assert.ok(n in glyphs, `ícono inexistente: ${n}`);
+});
+
+test('componentes sin hex sueltos, sin emojis y con rol accesible en todo lo pulsable', () => {
+  assert.doesNotMatch(componentsSource, /#[0-9A-Fa-f]{3,8}\b/);
+  assert.doesNotMatch(componentsSource, /\p{Extended_Pictographic}/u);
+  const pressables = componentsSource.match(/<Pressable\b[^>]*/g) ?? [];
+  assert.ok(pressables.length >= 7);
+  for (const p of pressables) {
+    assert.match(p, /accessibilityRole=/, p.slice(0, 80));
+    assert.match(p, /accessibilityLabel=/, p.slice(0, 80));
+  }
+});
+
+test('se exportan los componentes base pedidos', () => {
+  for (const name of ['Card', 'ListCard', 'ListRow', 'StatusChip', 'AreaChip', 'SegmentedControl', 'FilterChip', 'PrimaryButton', 'SecondaryButton', 'Fab', 'CompactHeader', 'RoleTabBar'])
+    assert.match(componentsSource, new RegExp(`export (function|const) ${name}\\b`), name);
+});
+
+test('estados: operativo y financiero con tonos distintos para el mismo código', () => {
+  assert.equal(operationalChips.PENDIENTE.label, 'Pendiente');
+  assert.equal(financialChips.PENDIENTE.label, 'Sin pagar');
+  assert.notEqual(operationalChips.PENDIENTE.tone, financialChips.PENDIENTE.tone);
+  assert.equal(operationalChips.LISTO.tone, 'success');
+  assert.equal(stockChips.AGOTADO.tone, 'danger');
+});
