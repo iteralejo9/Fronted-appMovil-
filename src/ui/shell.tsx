@@ -45,7 +45,7 @@ export function AppShell() {
   const role = access ? roleKind(access) : null;
 
   // Bodega no tiene Inicio: al entrar a la empresa va directo a Taller.
-  useEffect(() => { if (role === 'BODEGA' && pathname === '/dashboard') router.replace('/commands'); }, [role, pathname]);
+  useEffect(() => { if (role === 'BODEGA' && pathname === '/dashboard') router.replace('/taller'); }, [role, pathname]);
 
   return <ShellAccess.Provider value={access}>
     <View style={{ flex: 1, backgroundColor: colors.background }}>

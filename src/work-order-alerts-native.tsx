@@ -69,10 +69,10 @@ async function permissionGranted() {
   try { return (await Notifications.getPermissionsAsync()).granted; } catch { return false; }
 }
 
-/** Abre Mis comandas con la comanda resaltada, si el aviso es de la empresa activa. */
+/** Abre Taller con la comanda abierta, si el aviso es de la empresa activa. */
 function openFromNotification(data: unknown, companyId: string | null | undefined) {
   const id = tapTarget(data, companyId);
-  if (id) { router.push({ pathname: '/commands', params: { comanda: id } }); return; }
+  if (id) { router.push({ pathname: '/taller', params: { comanda: id } }); return; }
   const productId = stockTapTarget(data, companyId);
   if (productId) router.push({ pathname: '/inventory/[productId]', params: { productId } });
 }

@@ -148,9 +148,9 @@ test('estados: operativo y financiero con tonos distintos para el mismo código'
 });
 
 test('navegación: cada pestaña abre una pantalla; barra sólo en raíces de pestaña', () => {
-  assert.deepEqual(TAB_ROUTES, { inicio: '/dashboard', pedidos: '/delivery', taller: '/commands', inventario: '/inventory', clientes: '/clientes', retales: '/inventory', mas: '/mas' });
-  for (const path of ['/dashboard', '/commands', '/inventory', '/inventory/', '/mas', '/delivery?x=1']) assert.ok(isTabRoot(path), path);
-  for (const path of ['/', '/companies', '/login', '/new-order', '/inventory/abc', '/team', '/ajustes', '/dev-componentes']) assert.ok(!isTabRoot(path), path);
+  assert.deepEqual(TAB_ROUTES, { inicio: '/dashboard', pedidos: '/delivery', taller: '/taller', inventario: '/inventory', clientes: '/clientes', retales: '/inventory', mas: '/mas' });
+  for (const path of ['/dashboard', '/taller', '/inventory', '/inventory/', '/mas', '/delivery?x=1']) assert.ok(isTabRoot(path), path);
+  for (const path of ['/', '/companies', '/login', '/new-order', '/inventory/abc', '/team', '/ajustes', '/dev-componentes', '/commands']) assert.ok(!isTabRoot(path), path);
 });
 
 test('pestaña activa según la ruta y el rol', () => {
@@ -160,6 +160,8 @@ test('pestaña activa según la ruta y el rol', () => {
   assert.equal(tabForPath('/inventory', bodega), 'retales');
   assert.equal(tabForPath('/dashboard', bodega), undefined);
   assert.equal(tabForPath('/commands', mostrador), undefined);
+  assert.equal(tabForPath('/taller', bodega), 'taller');
+  assert.equal(tabForPath('/taller', dueno), 'taller');
   assert.equal(tabForPath('/new-order', dueno), undefined);
 });
 

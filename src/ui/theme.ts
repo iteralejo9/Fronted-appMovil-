@@ -138,6 +138,18 @@ export function selectableColors(scheme: Scheme, selected: boolean) {
     : { bg: p.surface, fg: p.textMuted, border: p.border, fontWeight: '500' as const };
 }
 
+/** Etiqueta del número de pedido en el taller: oscura en claro; en oscuro se invierte para seguir destacando. */
+export function orderTagColors(scheme: Scheme) {
+  const p = palettes[scheme];
+  return { bg: p.text, fg: p.surface };
+}
+
+/** Corte en la barra de aluminio y círculo de la lista de cortes: pendiente suave con borde, cortado relleno. */
+export function cutColors(scheme: Scheme, done: boolean) {
+  const p = palettes[scheme];
+  return done ? { bg: p.primary, fg: p.onPrimary, border: p.primary } : { bg: p.primarySoft, fg: p.primaryText, border: p.primaryText };
+}
+
 /** Etiqueta accesible de un segmento: "Pendientes, 3, 1 de 3". */
 export function segmentLabel(label: string, index: number, total: number, count?: number): string {
   return [label, count === undefined ? null : String(count), `${index + 1} de ${total}`].filter(Boolean).join(', ');

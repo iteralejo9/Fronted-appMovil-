@@ -16,7 +16,7 @@ import {
 import type { Tab, TabKey } from './tabs';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-const Icon = ({ name, size = sizes.icon, color }: { name: string; size?: number; color: string }) =>
+export const Icon = ({ name, size = sizes.icon, color }: { name: string; size?: number; color: string }) =>
   <MaterialCommunityIcons name={name as IconName} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no" />;
 const slop = (height: number) => { const v = touchSlop(height); return { top: v, bottom: v, left: 0, right: 0 }; };
 const pressedStyle = { opacity: 0.85, transform: [{ scale: 0.98 }] };
@@ -134,8 +134,16 @@ export function Fab({ label, onPress, icon = 'plus', extended = false, bottomOff
 }
 
 type HeaderAction = { icon: string; label: string; onPress: () => void };
+/** Botón de sólo ícono (⋯, buscar): zona táctil de 44 y etiqueta accesible obligatoria. */
+export function IconButton({ icon, label, onPress, color }: { icon: string; label: string; onPress: () => void; color?: string }) {
+  const { colors } = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { touchFeedback(); onPress(); }}
+    style={({ pressed }) => [{ width: sizes.minTouch, height: sizes.minTouch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill }, pressed && { backgroundColor: colors.primarySoft }]}>
+    <Icon name={icon} size={22} color={color ?? colors.text} />
+  </Pressable>;
+}
 /** Encabezado compacto: título de 22 px, volver opcional y hasta dos acciones de ícono. Reemplaza la franja azul. */
-export function CompactHeader({ title, subtitle, onBack, actions = [], inset = true }: { title: string; subtitle?: string; onBack?: () => void; actions?: HeaderAction[]; inset?: boolean }) {
+export function CompactHeader({ title, subtitle, subtitleDot, onBack, actions = [], inset = true }: { title: string; subtitle?: string; subtitleDot?: string; onBack?: () => void; actions?: HeaderAction[]; inset?: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const iconButton = (a: HeaderAction) => <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} onPress={() => { touchFeedback(); a.onPress(); }}
@@ -147,7 +155,10 @@ export function CompactHeader({ title, subtitle, onBack, actions = [], inset = t
       {onBack && iconButton({ icon: 'arrow-left', label: 'Volver', onPress: onBack })}
       <View style={{ flex: 1, paddingVertical: space.sm }}>
         <Text accessibilityRole="header" numberOfLines={1} style={[type.screenTitle, { color: colors.text }]}>{title}</Text>
-        {subtitle ? <Text numberOfLines={1} style={[type.bodySmall, { color: colors.textMuted }]}>{subtitle}</Text> : null}
+        {subtitle ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          {subtitleDot ? <View style={{ width: space.sm, height: space.sm, borderRadius: radius.pill, backgroundColor: subtitleDot }} /> : null}
+          <Text numberOfLines={1} style={[type.bodySmall, { color: colors.textMuted, flexShrink: 1 }]}>{subtitle}</Text>
+        </View> : null}
       </View>
       {actions.slice(0, 2).map(iconButton)}
     </View>

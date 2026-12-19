@@ -37,11 +37,11 @@ export function roleKind(a: Access): RoleKind {
 export const tabsForAccess = (a: Access): Tab[] => tabsForRole(roleKind(a));
 
 /**
- * Por ahora cada pestaña abre una pantalla actual (sin rediseñar). Retales abre Inventario, donde viven los
- * retales; Clientes y Más son pantallas nuevas.
+ * Cada pestaña abre su pantalla. Taller ya está rediseñada; Inicio, Pedidos e Inventario siguen siendo las
+ * actuales. Retales abre Inventario, donde viven los retales; Clientes y Más son pantallas nuevas.
  */
 export const TAB_ROUTES: Record<TabKey, string> = {
-  inicio: '/dashboard', pedidos: '/delivery', taller: '/commands', inventario: '/inventory',
+  inicio: '/dashboard', pedidos: '/delivery', taller: '/taller', inventario: '/inventory',
   clientes: '/clientes', retales: '/inventory', mas: '/mas',
 };
 const ROOTS = new Set(Object.values(TAB_ROUTES));
@@ -64,7 +64,7 @@ function normalize(path: string): string {
  * Pantallas ya hechas con src/ui (siguen el modo claro/oscuro). Las demás tienen colores fijos de src/design.ts:
  * su fondo se deja claro para que no queden franjas oscuras. Añadir aquí cada pantalla al rediseñarla.
  */
-const REDESIGNED = new Set(['/mas', '/ajustes', '/clientes', '/dev-componentes']);
+const REDESIGNED = new Set(['/mas', '/ajustes', '/clientes', '/dev-componentes', '/taller']);
 export const isRedesignedRoute = (path: string) => REDESIGNED.has(normalize(path));
 
 /** Nombre de ruta de expo-router ("inventory/index", "team/[membershipId]") → ruta raíz equivalente. */
@@ -72,7 +72,7 @@ export const routePath = (routeName: string) => normalize('/' + routeName);
 
 const TITLES: Record<string, string> = {
   login: 'Entrar', register: 'Crear cuenta', companies: 'Tus empresas', 'create-company': 'Nueva empresa',
-  'join-company': 'Unirme a una empresa', dashboard: 'Inicio', delivery: 'Pedidos', commands: 'Taller',
+  'join-company': 'Unirme a una empresa', dashboard: 'Inicio', delivery: 'Pedidos', commands: 'Comandas', taller: 'Taller',
   inventory: 'Inventario', 'inventory/index': 'Inventario', 'inventory/new': 'Nuevo producto', 'inventory/[productId]': 'Producto',
   'new-order': 'Nuevo pedido', 'stock-low': 'Por agotarse', team: 'Equipo', 'team/[membershipId]': 'Integrante',
   areas: 'Áreas', clientes: 'Clientes', mas: 'Más', ajustes: 'Ajustes', 'dev-componentes': 'Componentes',
