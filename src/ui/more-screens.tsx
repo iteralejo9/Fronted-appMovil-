@@ -7,7 +7,7 @@ import { useSession } from '../context';
 import { modules } from '../access';
 import { Card, ListCard, ListRow, SecondaryButton, SegmentedControl } from './components';
 import { useShellAccess } from './shell';
-import { DARK_MODE_READY, useTheme } from './theme-context';
+import { useTheme } from './theme-context';
 import { space, type, type ThemePreference } from './theme';
 
 /** Contenedor de pantalla con los tokens del tema; redirige si no hay sesión o empresa. */
@@ -60,7 +60,7 @@ export function SettingsScreen() {
     <Card>
       <Text style={[type.bodyStrong, { color: colors.text }]}>Modo de color</Text>
       <SegmentedControl options={MODES} value={preference} onChange={setPreference} />
-      {!DARK_MODE_READY && <Text style={[type.bodySmall, { color: colors.textMuted }]}>El modo oscuro se verá cuando lleguen las pantallas nuevas.</Text>}
+      <Text style={[type.bodySmall, { color: colors.textMuted }]}>Las pantallas que aún no se han rediseñado siguen en claro.</Text>
     </Card>
     {__DEV__ && <><SectionLabel>Desarrollo</SectionLabel>
       <ListCard>

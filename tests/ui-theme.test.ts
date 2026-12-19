@@ -185,3 +185,103 @@ test('el esqueleto quita la franja azul: sin color navy ni headerStyle en el lay
   assert.match(shell, /header: /);
   assert.match(shell, /<RoleTabBar/);
 });
+
+// --- Modo oscuro: opción de Ajustes y modo del sistema (theme-store) ---
+import { LEGACY_THEME_KEYS, THEME_KEY, createThemeStore, tabBarColors, themeFor, type ThemeStorage } from '../src/ui/theme-store.ts';
+import { isRedesignedRoute } from '../src/ui/tabs.ts';
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  const storage: ThemeStorage = {
+    get: async key => data.get(key) ?? null,
+    set: async (key, value) => { data.set(key, value); },
+    remove: async key => { data.delete(key); },
+  };
+  return { storage, data };
+}
+
+test('al cambiar la opción en Ajustes cambian los colores que recibe la barra de pestañas', () => {
+  const store = createThemeStore();
+  const system = 'light';
+  let renders = 0;
+  store.subscribe(() => { renders++; });
+  const bar = () => tabBarColors(themeFor(store.getPreference(), system).colors);
+
+  const before = bar();
+  assert.equal(before.background, palettes.light.surface);
+  store.setPreference('dark');
+  assert.equal(renders, 1, 'el proveedor recibe el aviso para volver a dibujar');
+  const after = bar();
+  assert.equal(after.background, palettes.dark.surface);
+  assert.equal(after.active, palettes.dark.primaryText);
+  assert.equal(after.inactive, palettes.dark.textMuted);
+  assert.notDeepEqual(after, before);
+
+  store.setPreference('light');
+  assert.deepEqual(bar(), before);
+  store.setPreference('light');
+  assert.equal(renders, 2, 'elegir la misma opción no vuelve a dibujar');
+});
+
+test('por defecto sigue al sistema, también cuando el teléfono cambia de modo', () => {
+  const store = createThemeStore();
+  assert.equal(store.getPreference(), 'system');
+  assert.equal(themeFor(store.getPreference(), 'dark').scheme, 'dark');
+  assert.equal(themeFor(store.getPreference(), 'light').scheme, 'light');
+  assert.equal(themeFor(store.getPreference(), null).scheme, 'light', 'sin dato del sistema, claro');
+  assert.equal(tabBarColors(themeFor('system', 'dark').colors).background, palettes.dark.surface);
+  assert.equal(themeFor('light', 'dark').scheme, 'light', 'la opción manual manda sobre el sistema');
+});
+
+test('una opción guardada vieja no bloquea: se borra y se sigue al sistema', async () => {
+  const { storage, data } = memoryStorage({ [LEGACY_THEME_KEYS[0]!]: 'light' });
+  const store = createThemeStore(storage);
+  await store.hydrate();
+  assert.equal(store.getPreference(), 'system');
+  assert.equal(data.has(LEGACY_THEME_KEYS[0]!), false);
+
+  const raro = createThemeStore(memoryStorage({ [THEME_KEY]: 'azul' }).storage);
+  await raro.hydrate();
+  assert.equal(raro.getPreference(), 'system', 'un valor desconocido no fija nada');
+});
+
+test('la opción se guarda con la clave nueva y se recupera al abrir la app', async () => {
+  const { storage, data } = memoryStorage();
+  createThemeStore(storage).setPreference('dark');
+  await Promise.resolve();
+  assert.equal(data.get(THEME_KEY), 'dark');
+  const reopened = createThemeStore(storage);
+  await reopened.hydrate();
+  assert.equal(reopened.getPreference(), 'dark');
+});
+
+test('lo leído del teléfono no pisa una opción elegida mientras se leía', async () => {
+  let release!: (v: string | null) => void;
+  const storage: ThemeStorage = { get: () => new Promise(r => { release = r; }), set: async () => {}, remove: async () => {} };
+  const store = createThemeStore(storage);
+  const pending = store.hydrate();
+  store.setPreference('dark');
+  await new Promise(r => setTimeout(r, 0));
+  release('light');
+  await pending;
+  assert.equal(store.getPreference(), 'dark');
+});
+
+test('sólo las pantallas nuevas cambian de fondo con el modo; las viejas siguen en claro', () => {
+  for (const p of ['/mas', '/ajustes', '/clientes', '/dev-componentes']) assert.ok(isRedesignedRoute(p), p);
+  for (const p of ['/dashboard', '/delivery', '/commands', '/inventory', '/inventory/index', '/new-order', '/team']) assert.ok(!isRedesignedRoute(p), p);
+});
+
+test('el proveedor de tema no fuerza el modo claro y la barra usa tabBarColors', () => {
+  const ctx = readFileSync(new URL('../src/ui/theme-context.tsx', import.meta.url), 'utf8');
+  assert.ok(!/DARK_MODE_READY/.test(ctx), 'sin interruptor que fuerce claro');
+  assert.match(ctx, /useSyncExternalStore\(appThemeStore\.subscribe/);
+  assert.match(ctx, /useColorScheme\(\)/);
+  const comps = readFileSync(new URL('../src/ui/components.tsx', import.meta.url), 'utf8');
+  const bar = comps.slice(comps.indexOf('export function RoleTabBar'));
+  assert.match(bar, /tabBarColors\(colors\)/);
+  const layout = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
+  assert.match(layout, /<ThemeProvider>[\s\S]*<AppShell \/>[\s\S]*<\/ThemeProvider>/, 'proveedor en la raíz, envolviendo el shell');
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  assert.equal(app.userInterfaceStyle, 'automatic');
+});

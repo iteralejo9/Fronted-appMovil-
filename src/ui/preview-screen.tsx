@@ -1,6 +1,6 @@
 /**
  * Vista previa de los componentes de src/ui, sólo en desarrollo (__DEV__). Se llega desde Ajustes o por la ruta
- * oculta /dev-componentes. Lleva su propio interruptor claro/oscuro, independiente del de la app.
+ * oculta /dev-componentes. Arranca con el modo de la app y tiene su propio interruptor para fijar claro u oscuro.
  */
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -14,9 +14,9 @@ import { financialChips, operationalChips, palettes, space, stockChips, type, ty
 import { tabsForRole, type RoleKind, type TabKey } from './tabs';
 
 export function ComponentsPreview() {
-  const [scheme, setScheme] = useState<Scheme>('light');
+  const [mode, setMode] = useState<PreviewMode>('app');
   if (!__DEV__) return <Redirect href="/" />;
-  return <ThemeProvider force={scheme}><Preview scheme={scheme} onScheme={setScheme} /></ThemeProvider>;
+  return <ThemeProvider force={mode === 'app' ? undefined : mode}><Preview mode={mode} onMode={setMode} /></ThemeProvider>;
 }
 
 function Title({ children }: { children: string }) {
@@ -29,8 +29,11 @@ function Note({ children }: { children: string }) {
 }
 const Row = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center' }}>{children}</View>;
 
-function Preview({ scheme, onScheme }: { scheme: Scheme; onScheme: (s: Scheme) => void }) {
-  const { colors } = useTheme();
+type PreviewMode = 'app' | Scheme;
+const PREVIEW_MODES: { key: PreviewMode; label: string }[] = [{ key: 'app', label: 'Como la app' }, { key: 'light', label: 'Claro' }, { key: 'dark', label: 'Oscuro' }];
+
+function Preview({ mode, onMode }: { mode: PreviewMode; onMode: (m: PreviewMode) => void }) {
+  const { colors, scheme } = useTheme();
   const [segment, setSegment] = useState<'pend' | 'proc' | 'list'>('pend');
   const [filters, setFilters] = useState<Record<string, boolean>>({ Vidrio: true });
   const [tab, setTab] = useState<TabKey>('inicio');
@@ -41,7 +44,7 @@ function Preview({ scheme, onScheme }: { scheme: Scheme; onScheme: (s: Scheme) =
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xl * 3 }}>
     <Card>
       <Text style={[type.bodyStrong, { color: colors.text }]}>Modo de la vista previa</Text>
-      <SegmentedControl options={[{ key: 'light', label: 'Claro' }, { key: 'dark', label: 'Oscuro' }]} value={scheme} onChange={onScheme} />
+      <SegmentedControl options={PREVIEW_MODES} value={mode} onChange={onMode} />
     </Card>
 
     <Title>Tipografía</Title>

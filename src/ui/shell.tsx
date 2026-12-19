@@ -12,7 +12,8 @@ import { parseAccess, type Access } from '../access';
 import { usePendingWorkOrders } from '../work-order-alerts-native';
 import { CompactHeader, RoleTabBar } from './components';
 import { useTheme } from './theme-context';
-import { TAB_ROUTES, isTabRoot, roleKind, routePath, screenTitle, tabForPath, tabsForAccess } from './tabs';
+import { palettes } from './theme';
+import { TAB_ROUTES, isRedesignedRoute, isTabRoot, roleKind, routePath, screenTitle, tabForPath, tabsForAccess } from './tabs';
 
 const ShellAccess = createContext<Access | null>(null);
 /** Acceso verificado de la empresa activa (o null mientras carga o si falló: cada pantalla verifica el suyo). */
@@ -49,14 +50,15 @@ export function AppShell() {
   return <ShellAccess.Provider value={access}>
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{
-        contentStyle: { backgroundColor: colors.background },
+      <Stack screenOptions={({ route }) => ({
+        // Las pantallas viejas siguen en claro: su fondo no cambia con el modo.
+        contentStyle: { backgroundColor: isRedesignedRoute(routePath(route.name)) ? colors.background : palettes.light.background },
         header: ({ route, navigation, back }) => {
           const root = isTabRoot(routePath(route.name));
           return <CompactHeader title={screenTitle(route.name)} subtitle={root ? s.company?.name : undefined}
             onBack={back && !root ? () => navigation.goBack() : undefined} />;
         },
-      }}>
+      })}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
       </Stack>
       {tabs && isTabRoot(pathname) && <RoleTabBar tabs={tabs} active={tabForPath(pathname, tabs)} badges={{ taller: pending }}

@@ -60,6 +60,13 @@ function normalize(path: string): string {
   return p === '' ? '/' : p;
 }
 
+/**
+ * Pantallas ya hechas con src/ui (siguen el modo claro/oscuro). Las demás tienen colores fijos de src/design.ts:
+ * su fondo se deja claro para que no queden franjas oscuras. Añadir aquí cada pantalla al rediseñarla.
+ */
+const REDESIGNED = new Set(['/mas', '/ajustes', '/clientes', '/dev-componentes']);
+export const isRedesignedRoute = (path: string) => REDESIGNED.has(normalize(path));
+
 /** Nombre de ruta de expo-router ("inventory/index", "team/[membershipId]") → ruta raíz equivalente. */
 export const routePath = (routeName: string) => normalize('/' + routeName);
 

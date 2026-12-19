@@ -8,6 +8,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { touchFeedback } from '../feedback';
 import { useTheme } from './theme-context';
+import { tabBarColors } from './theme-store';
 import {
   areaChipColors, areas, buttonColors, floating, radius, segmentLabel, selectableColors, sizes, space, toneColors, touchSlop, type,
   type AreaKey, type ButtonKind, type Tone,
@@ -156,20 +157,21 @@ export function CompactHeader({ title, subtitle, onBack, actions = [], inset = t
 /** Barra de pestañas inferior; las pestañas salen de tabsForAccess (según el rol). */
 export function RoleTabBar({ tabs, active, onSelect, badges = {}, inset = true }: { tabs: Tab[]; active?: TabKey; onSelect: (key: TabKey) => void; badges?: Partial<Record<TabKey, number | null>>; inset?: boolean }) {
   const { colors } = useTheme();
+  const c = tabBarColors(colors);
   const insets = useSafeAreaInsets();
-  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingBottom: inset ? insets.bottom : 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingBottom: inset ? insets.bottom : 0, backgroundColor: c.background, borderTopWidth: 1, borderTopColor: c.border }}>
     {tabs.map((t, i) => {
       const selected = t.key === active;
       const badge = badges[t.key];
-      const color = selected ? colors.primaryText : colors.textMuted;
+      const color = selected ? c.active : c.inactive;
       return <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected }}
         accessibilityLabel={[t.label, badge ? `${badge} pendientes` : null, `${i + 1} de ${tabs.length}`].filter(Boolean).join(', ')}
         onPress={() => { if (!selected) { touchFeedback(); onSelect(t.key); } }}
         style={{ flex: 1, minHeight: sizes.tabBar, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-        <View style={{ paddingHorizontal: space.lg, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: selected ? colors.primarySoft : 'transparent' }}>
+        <View style={{ paddingHorizontal: space.lg, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: selected ? c.activePill : 'transparent' }}>
           <Icon name={t.icon} size={22} color={color} />
-          {badge ? <View style={{ position: 'absolute', top: -2, right: space.sm, minWidth: 18, height: 18, paddingHorizontal: space.xs, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
-            <Text maxFontSizeMultiplier={1.2} style={[type.label, { color: colors.onPrimary, lineHeight: 14, fontWeight: '700' }]}>{badge > 99 ? '99+' : badge}</Text>
+          {badge ? <View style={{ position: 'absolute', top: -2, right: space.sm, minWidth: 18, height: 18, paddingHorizontal: space.xs, borderRadius: radius.pill, backgroundColor: c.badge, alignItems: 'center', justifyContent: 'center' }}>
+            <Text maxFontSizeMultiplier={1.2} style={[type.label, { color: c.onBadge, lineHeight: 14, fontWeight: '700' }]}>{badge > 99 ? '99+' : badge}</Text>
           </View> : null}
         </View>
         <Text style={[type.label, { color, fontWeight: selected ? '700' : '500' }]}>{t.label}</Text>
