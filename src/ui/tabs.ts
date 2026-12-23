@@ -37,12 +37,12 @@ export function roleKind(a: Access): RoleKind {
 export const tabsForAccess = (a: Access): Tab[] => tabsForRole(roleKind(a));
 
 /**
- * Cada pestaña abre su pantalla. Taller ya está rediseñada; Inicio, Pedidos e Inventario siguen siendo las
- * actuales. Retales abre Inventario, donde viven los retales; Clientes y Más son pantallas nuevas.
+ * Cada pestaña abre su pantalla. Taller e Inventario ya están rediseñadas; Inicio, Pedidos y Retales siguen
+ * con el diseño anterior. Clientes y Más son pantallas nuevas.
  */
 export const TAB_ROUTES: Record<TabKey, string> = {
   inicio: '/dashboard', pedidos: '/delivery', taller: '/taller', inventario: '/inventory',
-  clientes: '/clientes', retales: '/inventory', mas: '/mas',
+  clientes: '/clientes', retales: '/retales', mas: '/mas',
 };
 const ROOTS = new Set(Object.values(TAB_ROUTES));
 
@@ -64,7 +64,7 @@ function normalize(path: string): string {
  * Pantallas ya hechas con src/ui (siguen el modo claro/oscuro). Las demás tienen colores fijos de src/design.ts:
  * su fondo se deja claro para que no queden franjas oscuras. Añadir aquí cada pantalla al rediseñarla.
  */
-const REDESIGNED = new Set(['/mas', '/ajustes', '/clientes', '/dev-componentes', '/taller']);
+const REDESIGNED = new Set(['/mas', '/ajustes', '/clientes', '/dev-componentes', '/taller', '/inventory']);
 export const isRedesignedRoute = (path: string) => REDESIGNED.has(normalize(path));
 
 /** Nombre de ruta de expo-router ("inventory/index", "team/[membershipId]") → ruta raíz equivalente. */
@@ -74,7 +74,7 @@ const TITLES: Record<string, string> = {
   login: 'Entrar', register: 'Crear cuenta', companies: 'Tus empresas', 'create-company': 'Nueva empresa',
   'join-company': 'Unirme a una empresa', dashboard: 'Inicio', delivery: 'Pedidos', commands: 'Comandas', taller: 'Taller',
   inventory: 'Inventario', 'inventory/index': 'Inventario', 'inventory/new': 'Nuevo producto', 'inventory/[productId]': 'Producto',
-  'new-order': 'Nuevo pedido', 'stock-low': 'Por agotarse', team: 'Equipo', 'team/[membershipId]': 'Integrante',
+  'new-order': 'Nuevo pedido', 'stock-low': 'Por agotarse', retales: 'Retales', team: 'Equipo', 'team/[membershipId]': 'Integrante',
   areas: 'Áreas', clientes: 'Clientes', mas: 'Más', ajustes: 'Ajustes', 'dev-componentes': 'Componentes',
 };
 /** Título del encabezado compacto para cada ruta (sin nombres técnicos). */

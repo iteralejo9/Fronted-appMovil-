@@ -110,7 +110,7 @@ test('el rol de la barra sale de los permisos verificados, no del nombre del rol
 // Revisión estática de los componentes (no se pueden montar con node --test).
 const glyphs = JSON.parse(readFileSync('node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json', 'utf8'));
 const componentsSource = readFileSync('src/ui/components.tsx', 'utf8');
-const uiSources = ['components', 'shell', 'more-screens', 'preview-screen'].map(f => readFileSync(`src/ui/${f}.tsx`, 'utf8')).join('\n');
+const uiSources = ['components', 'shell', 'more-screens', 'preview-screen', 'states', 'sheet', 'variant-sheet', 'inventory-screen', 'taller-screen'].map(f => readFileSync(`src/ui/${f}.tsx`, 'utf8')).join('\n');
 
 test('todos los íconos usados existen en MaterialCommunityIcons', () => {
   const names = new Set<string>([
@@ -148,7 +148,7 @@ test('estados: operativo y financiero con tonos distintos para el mismo código'
 });
 
 test('navegación: cada pestaña abre una pantalla; barra sólo en raíces de pestaña', () => {
-  assert.deepEqual(TAB_ROUTES, { inicio: '/dashboard', pedidos: '/delivery', taller: '/taller', inventario: '/inventory', clientes: '/clientes', retales: '/inventory', mas: '/mas' });
+  assert.deepEqual(TAB_ROUTES, { inicio: '/dashboard', pedidos: '/delivery', taller: '/taller', inventario: '/inventory', clientes: '/clientes', retales: '/retales', mas: '/mas' });
   for (const path of ['/dashboard', '/taller', '/inventory', '/inventory/', '/mas', '/delivery?x=1']) assert.ok(isTabRoot(path), path);
   for (const path of ['/', '/companies', '/login', '/new-order', '/inventory/abc', '/team', '/ajustes', '/dev-componentes', '/commands']) assert.ok(!isTabRoot(path), path);
 });
@@ -157,7 +157,7 @@ test('pestaña activa según la ruta y el rol', () => {
   const dueno = tabsForRole('DUENO'), bodega = tabsForRole('BODEGA'), mostrador = tabsForRole('MOSTRADOR');
   assert.equal(tabForPath('/dashboard', dueno), 'inicio');
   assert.equal(tabForPath('/inventory', dueno), 'inventario');
-  assert.equal(tabForPath('/inventory', bodega), 'retales');
+  assert.equal(tabForPath('/retales', bodega), 'retales');
   assert.equal(tabForPath('/dashboard', bodega), undefined);
   assert.equal(tabForPath('/commands', mostrador), undefined);
   assert.equal(tabForPath('/taller', bodega), 'taller');
@@ -270,8 +270,8 @@ test('lo leído del teléfono no pisa una opción elegida mientras se leía', as
 });
 
 test('sólo las pantallas nuevas cambian de fondo con el modo; las viejas siguen en claro', () => {
-  for (const p of ['/mas', '/ajustes', '/clientes', '/dev-componentes']) assert.ok(isRedesignedRoute(p), p);
-  for (const p of ['/dashboard', '/delivery', '/commands', '/inventory', '/inventory/index', '/new-order', '/team']) assert.ok(!isRedesignedRoute(p), p);
+  for (const p of ['/mas', '/ajustes', '/clientes', '/dev-componentes', '/taller', '/inventory', '/inventory/index']) assert.ok(isRedesignedRoute(p), p);
+  for (const p of ['/dashboard', '/delivery', '/commands', '/retales', '/inventory/new', '/new-order', '/team']) assert.ok(!isRedesignedRoute(p), p);
 });
 
 test('el proveedor de tema no fuerza el modo claro y la barra usa tabBarColors', () => {

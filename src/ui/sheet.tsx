@@ -4,7 +4,7 @@
  * botón «Cerrar», tocar fuera o el botón atrás de Android.
  */
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, SecondaryButton } from './components';
 import { useTheme } from './theme-context';
@@ -14,14 +14,14 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onClose} style={{ flex: 1 }} />
       <View accessibilityViewIsModal style={{ maxHeight: '80%', backgroundColor: colors.surface, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, borderTopWidth: 1, borderColor: colors.border, paddingBottom: insets.bottom + space.lg }}>
         <View style={{ alignSelf: 'center', width: 36, height: space.xs, borderRadius: radius.pill, backgroundColor: colors.border, marginTop: space.sm }} />
         <Text accessibilityRole="header" style={[type.section, { color: colors.text, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }]}>{title}</Text>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>{children}</ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}>{children}</ScrollView>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   </Modal>;
 }
 

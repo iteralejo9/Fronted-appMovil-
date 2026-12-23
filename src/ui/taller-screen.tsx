@@ -8,7 +8,7 @@ import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 're
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { session } from '../api';
 import { currentContextRevision, useSession } from '../context';
-import { accessFailure, accessFailureMessage, hasArea, parseAccess, type Access, type AccessFailure } from '../access';
+import { accessFailure, hasArea, parseAccess, type Access, type AccessFailure } from '../access';
 import { ApiError } from '../session';
 import { stopPolling, updateWorkOrder, type WorkOrder as LegacyWorkOrder } from '../orders';
 import { errorFeedback, successFeedback } from '../feedback';
@@ -22,6 +22,7 @@ import {
 } from '../workshop';
 import { Card, CompactHeader, FilterChip, Icon, IconButton, PrimaryButton, SecondaryButton, SegmentedControl, StatusChip } from './components';
 import { ConfirmSheet, Sheet } from './sheet';
+import { Empty, ErrorCard, Skeleton, Swatch } from './states';
 import { useTheme } from './theme-context';
 import { areas, cutColors, orderTagColors, radius, sizes, space, type } from './theme';
 
@@ -191,16 +192,16 @@ function TallerBody({ company }: { company: string }) {
 
   const body = () => {
     if (failure) return <ErrorCard failure={failure} onRetry={() => { setFailure(null); setLoading(true); setReload(n => n + 1); }} />;
-    if (loading) return <Skeleton />;
+    if (loading) return <Skeleton label="Cargando comandas…" />;
     if (view === 'material') {
       const list = (shownGroups ?? []).map(g => ({ ...g, orders: g.orders.filter(o => matchesSearch(o, query)) })).filter(g => g.orders.length);
-      if (!shownGroups) return <Skeleton />;
+      if (!shownGroups) return <Skeleton label="Cargando comandas…" />;
       if (!list.length) return <Empty text={query ? 'Ningún pedido coincide con la búsqueda.' : EMPTY[segment]} />;
       return list.map(g => <MaterialSection key={g.variantId} group={g} area={area!} open={openGroups.has(g.variantId)}
         onToggleOpen={() => setOpenGroups(s => { const n = new Set(s); if (n.has(g.variantId)) n.delete(g.variantId); else n.add(g.variantId); return n; })}
         lookup={[...shownOpen, ...(ready ?? [])]} canMark={canMark} fetchedAt={fetchedAt} now={now} onToggle={toggle} />);
     }
-    if (segment === 'listas' && !ready) return <Skeleton />;
+    if (segment === 'listas' && !ready) return <Skeleton label="Cargando comandas…" />;
     if (!items.length) return <Empty text={query ? 'Ningún pedido coincide con la búsqueda.' : EMPTY[segment]} />;
     return items.map(w => w.id === expandedId
       ? <OrderCard key={w.id} w={w} waiting={liveWaiting(w, fetchedAt, now)} canMark={canMark && w.status !== 'LISTO'} busy={busyReady === w.id}
@@ -247,11 +248,6 @@ function Clock({ seconds, urgency }: { seconds: number; urgency: Urgency }) {
   const label = waitLabel(seconds);
   const word = urgencyWord(urgency);
   return <StatusChip tone={urgencyTone(urgency)} icon="clock-outline" label={label} accessibilityLabel={`Espera ${label}${word ? `, ${word}` : ''}`} />;
-}
-
-function Swatch({ hex, size = 14 }: { hex: string | null; size?: number }) {
-  const { colors } = useTheme();
-  return <View style={{ width: size, height: size, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: hex ?? colors.background }} />;
 }
 
 /** Barra de aluminio en sus proporciones: cortes numerados, hoja de sierra y lo que sobra rayado. */
@@ -435,32 +431,4 @@ function OrderMenu({ company, w, onClose }: { company: string; w: WorkshopWorkOr
         </Text>)}
     <SecondaryButton title="Cerrar" fullWidth onPress={onClose} />
   </Sheet>;
-}
-
-function Skeleton() {
-  const { colors } = useTheme();
-  return <View accessible accessibilityLabel="Cargando comandas…" style={{ gap: space.md }}>
-    {[0, 1, 2].map(i => <View key={i} style={{ height: i === 0 ? 160 : sizes.listRow, borderRadius: radius.md, backgroundColor: colors.border, opacity: 0.6 }} />)}
-  </View>;
-}
-
-function Empty({ text }: { text: string }) {
-  const { colors } = useTheme();
-  return <Card style={{ alignItems: 'center', paddingVertical: space.xl }}>
-    <Icon name="clipboard-check-outline" size={40} color={colors.textMuted} />
-    <Text style={[type.body, { color: colors.text, textAlign: 'center' }]}>{text}</Text>
-  </Card>;
-}
-
-function ErrorCard({ failure, onRetry }: { failure: AccessFailure; onRetry: () => void }) {
-  const { colors } = useTheme();
-  const retry = failure === 'offline' || failure === 'error';
-  return <Card>
-    <View accessibilityRole="alert" style={{ gap: space.sm }}>
-      <StatusChip tone="danger" icon="alert-circle-outline" label={failure === 'denied' ? 'Sin acceso' : failure === 'expired' ? 'Sesión terminada' : 'Error'} />
-      <Text style={[type.body, { color: colors.text }]}>{failure === 'denied' ? 'No tienes acceso a esta sección.' : accessFailureMessage[failure]}</Text>
-    </View>
-    {retry ? <SecondaryButton title="Reintentar" icon="refresh" onPress={onRetry} />
-      : failure === 'expired' ? <SecondaryButton title="Volver a entrar" onPress={() => router.replace('/')} /> : null}
-  </Card>;
 }

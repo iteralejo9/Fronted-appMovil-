@@ -242,8 +242,10 @@ test('zonas táctiles: piezas, filas, ⋯ y botones con 44 px o más', () => {
 test('estados de la pantalla, sondeo cada 5 s, confirmación y cambio de área', () => {
   assert.match(screen, /setTimeout\(load, 5000\)/);
   assert.match(screen, /No hay comandas pendientes\./);
-  assert.match(screen, /accessibilityLabel="Cargando comandas…"/);
-  assert.match(screen, /title="Reintentar"/);
+  assert.match(screen, /<Skeleton label="Cargando comandas…"/);
+  assert.match(readFileSync('src/ui/states.tsx', 'utf8'), /function Skeleton[\s\S]*?accessibilityLabel=\{label\}/);
+  assert.match(screen, /<ErrorCard failure=\{failure\} onRetry=/);
+  assert.match(readFileSync('src/ui/states.tsx', 'utf8'), /title="Reintentar"/);
   assert.match(screen, /<ConfirmSheet[^>]*title="Marcar listo"/);
   assert.match(screen, /Bodega · \$\{areaName\(area\)\}/);
   assert.match(screen, /label: `Cambiar a \$\{areaName\(otherArea\)\}`/);
